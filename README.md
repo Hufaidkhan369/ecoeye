@@ -77,3 +77,31 @@ FRONTEND_ORIGIN=http://localhost:5173
 
 ## License
 MIT (code). Satellite data © Copernicus/ESA (Sentinel-2). Map © OpenStreetMap contributors, © CARTO, © Esri.
+## Deploy (live URL)
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Hufaidkhan369/ecoeye)
+
+This repo is a **single-service deploy** (FastAPI serves the built React app). One click above, or:
+
+This repo is set up as a **single-service deploy**: FastAPI serves the built React app.
+
+### Option A — Render (recommended, free tier)
+1. Push this repo to GitHub (already done).
+2. In [Render](https://render.com) → **New +** → **Blueprint** (or **Web Service**).
+3. Connect the repo `Hufaidkhan369/ecoeye`. Render will detect `render.yaml` (Docker).
+4. Deploy. Your live URL will be `https://<name>.onrender.com`.
+
+### Option B — Railway
+1. [Railway](https://railway.app) → New Project → Deploy from GitHub → select `ecoeye`.
+2. It will use the `Dockerfile`. Set no extra env vars needed (PORT is injected).
+3. Generate a domain in Settings → Networking.
+
+### Option C — Docker locally / any VM
+```bash
+docker build -t ecoeye .
+docker run -p 8000:8000 ecoeye
+# open http://localhost:8000
+```
+
+### Option D — GitHub Pages (frontend only) + a hosted API
+Not recommended because the backend does the real Sentinel-2 fetch/analysis. Use Option A/B for the full working app.

@@ -1,0 +1,9 @@
+﻿{
+  "name": "ecoeye",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "npm --prefix frontend ci && npm --prefix frontend run build",
+    "start": "cd backend && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"
+  }
+}
