@@ -1,54 +1,95 @@
-export default function SettingsPage() {
-  return (
-    <div style={{maxWidth:900}}>
-      <div style={{marginBottom:20}}>
-        <div className="kicker" style={{marginBottom:6}}>Configuration</div>
-        <h1 style={{fontSize:28, margin:0}}>Settings & Transparency</h1>
-        <p style={{color:'var(--muted)', margin:'8px 0 0', fontSize:14}}>How EcoEye works, data sources, and limitations.</p>
-      </div>
-      <div style={{display:'flex', flexDirection:'column', gap:16}}>
-        <div className="panel" style={{padding:22}}>
-          <h3 style={{margin:'0 0 10px'}}>Data sources (real)</h3>
-          <ul style={{margin:0, paddingLeft:18, lineHeight:1.9, color:'#d7e7e1'}}>
-            <li><b>Sentinel-2 Level-2A</b> (Copernicus/ESA) — fetched live via the Earth Search STAC API (<code>https://earth-search.aws.element84.com/v1</code>, collection <code>sentinel-2-l2a</code>). Each observation stores item ID, capture date, cloud cover, bbox, and asset links.</li>
-            <li><b>OpenStreetMap / Nominatim</b> — geocoding and map context (roads, settlements, water bodies) via OSM tiles and Nominatim search.</li>
-            <li><b>Known site reference list</b> — a curated set of publicly documented landfill coordinates (OSM/Wikipedia/public records) used as monitoring seeds; clearly labeled.</li>
-          </ul>
-        </div>
-        <div className="panel" style={{padding:22}}>
-          <h3 style={{margin:'0 0 10px'}}>Detection model (transparent)</h3>
-          <p style={{margin:0, lineHeight:1.8, color:'#d7e7e1'}}>
-            <b>ecoeye-baseline-v1-spectral</b> — a screening heuristic that downloads the real Sentinel-2 visual asset for the selected scene and computes pixel-level proxies (greenness/NDVI-proxy, brownness, grayness, brightness, texture). It combines these with scene cloud cover and known-site context to produce a <b>confidence score</b> and <b>risk level</b>.
-          </p>
-          <p style={{margin:'10px 0 0', lineHeight:1.8, color:'#fcd9a6'}}>
-            This is <b>not</b> a trained landfill segmentation model and <b>not</b> ground truth. Outputs are labeled “Potential Dumping Site” and require field verification. A production upgrade path is to train a U-Net/segmentation model on labeled landfill masks (e.g., Sentinel-2 + OSM/curated labels) and replace the <code>analyze_image</code> scorer.
-          </p>
-        </div>
-        <div className="panel" style={{padding:22}}>
-          <h3 style={{margin:'0 0 10px'}}>Environment variables</h3>
-          <pre style={{margin:0, fontFamily:'var(--mono)', fontSize:12, color:'#b7ccc4', lineHeight:1.8, whiteSpace:'pre-wrap'}}>{`ECOEYE_DB_URL=sqlite+aiosqlite:///./ecoeye.db
+import { motion, useReducedMotion } from 'framer-motion'
+import { Database, Cpu, ShieldAlert, SlidersHorizontal } from 'lucide-react'
+import { Panel, SectionHeader } from '../components/UI'
+import { StaggerGroup, StaggerItem } from '../components/Reveal'
+import { transition } from '../lib/motion'
+
+const BLOCKS = [
+  {
+    icon: Database,
+    title: 'Data sources (real)',
+    accent: '#38bdf8',
+    body: (
+      <ul className="m-0 pl-[18px] leading-[1.95] text-[#d5e5df] text-[12.5px]">
+        <li><b>Sentinel-2 Level-2A</b> (Copernicus / ESA) fetched live from Earth Search STAC (<code>earth-search.aws.element84.com/v1</code>, collection <code>sentinel-2-l2a</code>). Scene ID, capture date, cloud cover, bbox and asset links are stored.</li>
+        <li><b>OpenStreetMap / Nominatim</b> for geocoding and basemap context.</li>
+        <li><b>Reference sites</b> from public records — clearly labelled, never used as ground truth.</li>
+      </ul>
+    ),
+  },
+  {
+    icon: Cpu,
+    title: 'Detection model (transparent)',
+    accent: '#34d399',
+    body: (
+      <>
+        <p className="m-0 leading-[1.85] text-[#d5e5df] text-[12.5px]">
+          <b>ecoeye-baseline-v1-spectral</b> downloads the real Sentinel-2 visual asset and computes pixel proxies for greenness, brownness, grayness, brightness and texture, combined with cloud cover and known-site context.
+        </p>
+        <p className="mt-3 mb-0 leading-[1.85] text-[#fcd9a6] text-[12.5px]">
+          This is <b>not</b> a trained segmentation model and <b>not</b> ground truth. Results are labelled “Potential Dumping Site” and require field verification.
+        </p>
+      </>
+    ),
+  },
+  {
+    icon: SlidersHorizontal,
+    title: 'Environment variables',
+    accent: '#a78bfa',
+    body: (
+      <pre className="mono text-[11px] leading-[1.85] text-[#b7ccc4] whitespace-pre-wrap m-0">{`ECOEYE_DB_URL=sqlite+aiosqlite:///./ecoeye.db
 MPC_API_KEY=                # optional (Earth Search used by default)
-NASA_EARTHDATA_TOKEN=       # optional (for NASA dataset integrations)
-SMTP_HOST=                  # optional email alerts
-SMTP_PORT=587
-SMTP_USER=
-SMTP_PASSWORD=
-SMTP_FROM=
-ALERT_EMAIL_TO=
+NASA_EARTHDATA_TOKEN=       # optional
+SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASSWORD
+SMTP_FROM / ALERT_EMAIL_TO  # optional email alerts
 FRONTEND_ORIGIN=http://localhost:5173
-VITE_API_BASE=http://localhost:8000   # frontend (dev proxy handles /api)`}</pre>
+VITE_API_BASE=http://localhost:8000   # dev only`}</pre>
+    ),
+  },
+  {
+    icon: ShieldAlert,
+    title: 'Limitations & honesty',
+    accent: '#fb923c',
+    body: (
+      <ul className="m-0 pl-[18px] leading-[1.95] text-[#d5e5df] text-[12.5px]">
+        <li>No result is a confirmed illegal landfill — only potential / requires verification.</li>
+        <li>Area values are heuristic estimates, not surveyed measurements.</li>
+        <li>Cloud cover and seasonality affect spectral signals.</li>
+        <li>“Real-time” means latest available satellite pass — not live video.</li>
+        <li>Every detection stores its model version and source observation metadata.</li>
+      </ul>
+    ),
+  },
+]
+
+export default function SettingsPage() {
+  const reduced = useReducedMotion()
+  return (
+    <div>
+      <SectionHeader kicker="Configuration" title="Settings & Transparency" description="How EcoEye works, where its data comes from, and what its results do — and do not — mean." />
+      <StaggerGroup className="grid lg:grid-cols-2 gap-4" gap={0.07}>
+        {BLOCKS.map((b) => {
+          const Icon = b.icon
+          return (
+            <StaggerItem key={b.title}>
+              <motion.div className="panel panel-hover p-5 h-full" whileHover={reduced ? {} : { y: -3 }} transition={transition(0.26)}>
+                <div className="flex items-center gap-3 mb-4">
+                  <span className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: `${b.accent}18`, border: `1px solid ${b.accent}40`, color: b.accent }}>
+                    <Icon size={16} />
+                  </span>
+                  <h3 className="text-[15px] font-semibold m-0">{b.title}</h3>
+                </div>
+                {b.body}
+              </motion.div>
+            </StaggerItem>
+          )
+        })}
+      </StaggerGroup>
+      <Panel className="p-5 mt-4">
+        <div className="text-[11px] text-[var(--faint)] leading-relaxed">
+          EcoEye is an environmental screening tool. Always verify findings with field observations and authoritative records before taking action.
         </div>
-        <div className="panel" style={{padding:22}}>
-          <h3 style={{margin:'0 0 10px'}}>Limitations & honesty</h3>
-          <ul style={{margin:0, paddingLeft:18, lineHeight:1.9, color:'#d7e7e1'}}>
-            <li>No result is a confirmed illegal landfill — only “potential / requires verification”.</li>
-            <li>Area values are heuristic estimates, not surveyed measurements.</li>
-            <li>Cloud cover and seasonality affect spectral signals.</li>
-            <li>Real-time means “latest available satellite pass”, not continuous live video.</li>
-            <li>Every detection stores its model version and source observation metadata.</li>
-          </ul>
-        </div>
-      </div>
+      </Panel>
     </div>
   )
 }

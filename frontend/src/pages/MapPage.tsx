@@ -1,178 +1,428 @@
 import { useEffect, useMemo, useState } from 'react'
-import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from 'react-leaflet'
-import { api, riskBadge, fmtDate } from '../api'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { CircleMarker, Circle, MapContainer, Popup, TileLayer, useMap } from 'react-leaflet'
 import { Link } from 'react-router-dom'
-import { Search, LocateFixed } from 'lucide-react'
+import { Search, LocateFixed, Layers3, X, MapPin, ScanEye, Radar } from 'lucide-react'
+import { api, fmtDate, riskBadge, riskColor } from '../api'
+import { Badge, EmptyState, Panel, SectionHeader, Skeleton } from '../components/UI'
+import ScanOverlay from '../components/ScanOverlay'
+import { EASE, transition } from '../lib/motion'
+import type { LatLngExpression } from 'leaflet'
 
-const riskColor: Record<string,string> = { Critical:'#f43f5e', High:'#fb923c', Medium:'#fbbf24', Low:'#34d399' }
-
-function FlyTo({ center }: { center: [number,number] | null }) {
+function FlyTo({ center }: { center: [number, number] | null }) {
   const map = useMap()
-  useEffect(()=>{ if(center) map.flyTo(center, 11, {duration:1.2}) }, [center, map])
+  useEffect(() => {
+    if (center) map.flyTo(center as LatLngExpression, 11, { duration: 1.3 })
+  }, [center, map])
   return null
+}
+
+const LAYERS = {
+  dark: {
+    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    attribution: '&copy; OpenStreetMap &copy; CARTO',
+  },
+  imagery: {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri',
+  },
 }
 
 export default function MapPage() {
   const [detections, setDetections] = useState<any[]>([])
   const [sites, setSites] = useState<any[]>([])
-  const [, setLoading] = useState(true)
+  const [loading, setLoading] = useState(true)
   const [q, setQ] = useState('')
   const [searching, setSearching] = useState(false)
-  const [center, setCenter] = useState<[number,number] | null>(null)
+  const [center, setCenter] = useState<[number, number] | null>(null)
   const [risk, setRisk] = useState('All')
   const [showKnown, setShowKnown] = useState(true)
+  const [layer, setLayer] = useState<keyof typeof LAYERS>('dark')
   const [selected, setSelected] = useState<any>(null)
   const [err, setErr] = useState('')
-  const [analyzing, setAnalyzing] = useState(false)
   const [msg, setMsg] = useState('')
+  const [scanOpen, setScanOpen] = useState(false)
+  const [scanRunning, setScanRunning] = useState(false)
+  const [scanError, setScanError] = useState('')
+  const reduced = useReducedMotion()
 
   const load = async () => {
     setLoading(true)
-    try { const [d, k] = await Promise.all([api.detections({}), api.knownSites()]); setDetections(d.detections||[]); setSites(k.sites||[]) }
-    catch(e:any){ setErr(e.message) } finally { setLoading(false) }
+    try {
+      const [d, k] = await Promise.all([api.detections({}), api.knownSites()])
+      setDetections(d.detections || [])
+      setSites(k.sites || [])
+    } catch (e: any) {
+      setErr(e.message)
+    } finally {
+      setLoading(false)
+    }
   }
-  useEffect(()=>{ load() }, [])
 
-  const filtered = useMemo(()=> detections.filter(d => risk==='All' || d.risk===risk), [detections, risk])
+  useEffect(() => {
+    load()
+  }, [])
 
-  const doSearch = async (e:any) => {
-    e.preventDefault(); if(!q.trim()) return;
-    setSearching(true); setMsg('')
+  const filtered = useMemo(() => detections.filter((d) => risk === 'All' || d.risk === risk), [detections, risk])
+
+  const doSearch = async (e: any) => {
+    e.preventDefault()
+    if (!q.trim()) return
+    setSearching(true)
+    setMsg('')
     try {
       const r = await api.geocode(q)
-      if (r.results?.[0]) { const g=r.results[0]; setCenter([g.lat, g.lon]); setMsg(`Found: ${g.name}`) }
-      else setMsg('No results found.')
-    } catch(err:any){ setMsg('Search failed: '+err.message) } finally { setSearching(false) }
+      if (r.results?.[0]) {
+        const g = r.results[0]
+        setCenter([g.lat, g.lon])
+        setMsg(`Located: ${g.name}`)
+      } else setMsg('No results found.')
+    } catch (e: any) {
+      setMsg('Search failed: ' + e.message)
+    } finally {
+      setSearching(false)
+    }
   }
 
   const analyzeHere = async () => {
-    if (!center) { setMsg('Search or pick a location first.'); return }
-    setAnalyzing(true); setMsg('Fetching real Sentinel-2 scene and running spectral analysis...')
+    if (!center) {
+      setMsg('Search for a place or select a marker first.')
+      return
+    }
+    setScanOpen(true)
+    setScanRunning(true)
+    setScanError('')
+    setMsg('')
     try {
-      const r = await api.analyze({ lat:center[0], lon:center[1], name: q || `Location ${center[0].toFixed(4)},${center[1].toFixed(4)}` })
-      setMsg(`Analysis complete: ${r.detection.risk} risk, confidence ${(r.detection.confidence*100).toFixed(0)}%, area ~${r.detection.area_ha} ha. Observation: ${r.observation.item_id} (${r.observation.capture_date}).`)
+      const r = await api.analyze({
+        lat: center[0],
+        lon: center[1],
+        name: q || `Location ${center[0].toFixed(4)}, ${center[1].toFixed(4)}`,
+      })
+      setMsg(
+        `Analysis complete: ${r.detection.risk} risk · ${(r.detection.confidence * 100).toFixed(0)}% confidence · ~${r.detection.area_ha} ha · ${r.observation.item_id} (${r.observation.capture_date}).`,
+      )
       await load()
       setSelected({ ...r.detection, observation: r.observation, zone: r.zone })
-    } catch(e:any){ setMsg('Analysis failed: '+e.message) } finally { setAnalyzing(false) }
+      window.setTimeout(() => setScanOpen(false), 1700)
+    } catch (e: any) {
+      setScanError(e.message)
+    } finally {
+      setScanRunning(false)
+    }
+  }
+
+  const focus = (d: any) => {
+    setSelected(d)
+    setCenter([Number(d.lat), Number(d.lon)])
   }
 
   return (
     <div>
-      <div style={{display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:18, gap:16, flexWrap:'wrap'}}>
-        <div>
-          <div className="kicker" style={{marginBottom:6}}>Global monitoring</div>
-          <h1 style={{fontSize:28, margin:0, letterSpacing:'-0.02em'}}>Interactive Satellite Map</h1>
-          <p style={{color:'var(--muted)', margin:'8px 0 0', fontSize:14}}>Real Sentinel-2 observations. Markers show screened potential dumping sites (not confirmed landfills).</p>
-        </div>
-        <div style={{display:'flex', gap:8, alignItems:'center'}}>
-          <label style={{display:'flex', alignItems:'center', gap:8, fontSize:13, color:'var(--muted)'}}><input type="checkbox" checked={showKnown} onChange={e=>setShowKnown(e.target.checked)} /> Show known sites</label>
-          <select className="input" style={{width:160}} value={risk} onChange={e=>setRisk(e.target.value)}>
-            {['All','Critical','High','Medium','Low'].map(r=><option key={r} value={r}>{r==='All'?'All risk levels':r}</option>)}
-          </select>
-        </div>
-      </div>
+      <SectionHeader
+        kicker="Satellite explorer"
+        title="Interactive Satellite Map"
+        description="Real Sentinel-2 observations and screening results. Markers indicate potential sites requiring verification — never confirmed landfills."
+        action={
+          <div className="flex items-center gap-2">
+            <button
+              className="btn btn-sm"
+              onClick={() => setLayer((l) => (l === 'dark' ? 'imagery' : 'dark'))}
+              title="Switch basemap"
+            >
+              <Layers3 size={14} /> {layer === 'dark' ? ' Imagery' : ' Dark map'}
+            </button>
+            <button className="btn btn-primary btn-sm" onClick={analyzeHere} disabled={!center || scanRunning}>
+              <LocateFixed size={14} /> Analyze location
+            </button>
+          </div>
+        }
+      />
 
-      <div style={{display:'grid', gridTemplateColumns:'minmax(0,1fr) 360px', gap:16}}>
-        <div>
-          <form onSubmit={doSearch} style={{display:'flex', gap:10, marginBottom:12}}>
-            <div style={{position:'relative', flex:1}}>
-              <Search size={16} style={{position:'absolute', left:12, top:12, color:'var(--muted)'}} />
-              <input className="input" style={{paddingLeft:36}} placeholder="Search a place (e.g. Ghazipur Delhi, Lagos, Manila)..." value={q} onChange={e=>setQ(e.target.value)} />
-            </div>
-            <button className="btn" type="submit" disabled={searching}>{searching?'Searching...':'Search'}</button>
-            <button className="btn btn-primary" type="button" onClick={analyzeHere} disabled={analyzing || !center}><LocateFixed size={16}/>{analyzing?'Analyzing...':'Analyze location'}</button>
-          </form>
-          {msg && <div style={{marginBottom:10, fontSize:13, color:'#bfe9d8', background:'#101816', border:'1px solid #20332d', padding:'10px 12px', borderRadius:10}}>{msg}</div>}
-          {err && <div style={{marginBottom:10, fontSize:13, color:'#fda4af'}}>Error: {err}</div>}
+      <form onSubmit={doSearch} className="flex flex-wrap gap-2 mb-3">
+        <div className="relative flex-1 min-w-[240px]">
+          <Search size={15} className="absolute left-3 top-3 text-[var(--muted)]" />
+          <input
+            className="input !pl-9"
+            placeholder="Search a place — e.g. Ghazipur Delhi, Lagos, Manila..."
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
+        <button className="btn" type="submit" disabled={searching}>{searching ? 'Locating…' : 'Search'}</button>
+        <select className="input !w-[170px]" value={risk} onChange={(e) => setRisk(e.target.value)}>
+          {['All', 'Critical', 'High', 'Medium', 'Low'].map((r) => (
+            <option key={r} value={r}>{r === 'All' ? 'All risk levels' : r}</option>
+          ))}
+        </select>
+        <label className="flex items-center gap-2 text-[12px] text-[var(--muted)] px-1">
+          <input type="checkbox" checked={showKnown} onChange={(e) => setShowKnown(e.target.checked)} />
+          Reference sites
+        </label>
+      </form>
 
-          <div className="map-wrap" style={{height:640}}>
-            <MapContainer center={[22.5, 78.9]} zoom={5} style={{height:'100%', width:'100%'}} scrollWheelZoom={true}>
-              <TileLayer attribution='&copy; OpenStreetMap contributors &copy; CARTO' url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png" />
-              <TileLayer attribution='Tiles &copy; Esri' url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" opacity={0.35} />
+      <AnimatePresence>
+        {msg && (
+          <motion.div
+            className="mb-3 rounded-xl border border-[rgba(94,234,212,.25)] bg-[rgba(52,211,153,.07)] px-4 py-3 text-[12px] text-[#c6f0e2]"
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+          >
+            {msg}
+          </motion.div>
+        )}
+        {err && (
+          <motion.div
+            className="mb-3 rounded-xl border border-[rgba(244,63,94,.3)] bg-[rgba(244,63,94,.08)] px-4 py-3 text-[12px] text-[#fecdd3]"
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+          >
+            Error: {err}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <div className="grid xl:grid-cols-[minmax(0,1fr)_360px] gap-4 items-start">
+        <div className="min-w-0">
+          <div className="relative map-wrap h-[620px]">
+            <MapContainer center={[22.5, 78.9]} zoom={5} style={{ height: '100%', width: '100%' }} scrollWheelZoom>
+              <TileLayer
+                key={layer}
+                url={LAYERS[layer].url}
+                attribution={LAYERS[layer].attribution}
+                opacity={layer === 'imagery' ? 0.72 : 1}
+              />
               <FlyTo center={center} />
-              {filtered.map((d:any) => (
-                <CircleMarker key={`d-${d.id}`} center={[d.lat, d.lon]} radius={Math.max(7, Math.min(18, d.area_ha/5))}
-                  pathOptions={{color: riskColor[d.risk]||'#34d399', fillColor: riskColor[d.risk]||'#34d399', fillOpacity:0.35, weight:2}}>
+
+              {selected && (
+                <Circle
+                  center={[Number(selected.lat), Number(selected.lon)]}
+                  radius={Math.max(900, Number(selected.area_ha || 1) * 130)}
+                  pathOptions={{
+                    color: riskColor(selected.risk),
+                    weight: 1.5,
+                    fillOpacity: 0.05,
+                    dashArray: '6 6',
+                    className: 'eco-boundary',
+                  }}
+                />
+              )}
+
+              {filtered.map((d) => (
+                <CircleMarker
+                  key={`d-${d.id}`}
+                  center={[Number(d.lat), Number(d.lon)]}
+                  radius={Math.max(7, Math.min(18, Number(d.area_ha) / 5))}
+                  pathOptions={{
+                    color: riskColor(d.risk),
+                    fillColor: riskColor(d.risk),
+                    fillOpacity: 0.38,
+                    weight: 2,
+                    className: `eco-marker ${selected?.id === d.id ? 'eco-marker-selected' : ''}`,
+                  }}
+                  eventHandlers={{ click: () => focus(d) }}
+                >
                   <Popup>
-                    <div style={{minWidth:220}}>
-                      <div style={{fontWeight:700, marginBottom:6}}>{d.label}</div>
-                      <div style={{fontSize:12, color:'#b7ccc4', marginBottom:8}}>{d.lat.toFixed(4)}, {d.lon.toFixed(4)}</div>
-                      <div style={{display:'flex', gap:6, flexWrap:'wrap', marginBottom:8}}>
-                        <span className={riskBadge(d.risk)}>{d.risk}</span>
-                        <span className="badge badge-info">{(d.confidence*100).toFixed(0)}% conf.</span>
+                    <div style={{ minWidth: 220 }}>
+                      <div className="font-semibold mb-1.5">{d.label}</div>
+                      <div className="mono text-[11px] text-[var(--muted)] mb-2">{Number(d.lat).toFixed(4)}, {Number(d.lon).toFixed(4)}</div>
+                      <div className="flex gap-2 flex-wrap mb-2">
+                        <Badge level={d.risk} />
+                        <span className="badge badge-info">{(d.confidence * 100).toFixed(0)}% conf.</span>
                       </div>
-                      <div style={{fontSize:12, marginBottom:4}}>Area (est.): <b>{d.area_ha} ha</b></div>
-                      <div style={{fontSize:12, marginBottom:8}}>Last seen: {fmtDate(d.last_seen)}</div>
-                      <Link to={`/investigation/${d.id}`} style={{color:'#67e8c5'}}>Open investigation →</Link>
+                      <div className="text-[12px] mb-1">Est. area: <b>{d.area_ha} ha</b></div>
+                      <div className="text-[12px] mb-2">Last seen: {fmtDate(d.last_seen)}</div>
+                      <Link to={`/investigation/${d.id}`} className="no-underline text-[var(--accent-2)]">Open investigation →</Link>
                     </div>
                   </Popup>
                 </CircleMarker>
               ))}
-              {showKnown && sites.map((s:any) => (
-                <CircleMarker key={`k-${s.id}`} center={[s.lat, s.lon]} radius={6}
-                  pathOptions={{color:'#5eead4', fillColor:'#5eead4', fillOpacity:0.15, weight:1.5, dashArray:'4 4'}}>
-                  <Popup>
-                    <div style={{minWidth:200}}>
-                      <div style={{fontWeight:700, marginBottom:4}}>{s.name}</div>
-                      <div style={{fontSize:12, color:'#b7ccc4', marginBottom:6}}>{s.region}, {s.country}</div>
-                      <div style={{fontSize:11, marginBottom:8}}>Known/documented site (public record). Click "Analyze location" after searching to fetch real Sentinel-2 data.</div>
-                      <button className="btn btn-sm" onClick={()=>{ setCenter([s.lat,s.lon]); setQ(s.name); setMsg(`Selected ${s.name}. Click "Analyze location" to fetch real Sentinel-2 imagery.`) }}>Select</button>
-                    </div>
-                  </Popup>
-                </CircleMarker>
-              ))}
+
+              {showKnown &&
+                sites.map((s) => (
+                  <CircleMarker
+                    key={`k-${s.id}`}
+                    center={[Number(s.lat), Number(s.lon)]}
+                    radius={6}
+                    pathOptions={{
+                      color: '#5eead4',
+                      fillColor: '#5eead4',
+                      fillOpacity: 0.14,
+                      weight: 1.5,
+                      dashArray: '4 4',
+                      className: 'eco-marker',
+                    }}
+                    eventHandlers={{
+                      click: () => {
+                        setCenter([Number(s.lat), Number(s.lon)])
+                        setQ(s.name)
+                        setMsg(`Selected ${s.name}. Click “Analyze location” to fetch real Sentinel-2 data.`)
+                      },
+                    }}
+                  >
+                    <Popup>
+                      <div style={{ minWidth: 210 }}>
+                        <div className="font-semibold mb-1">{s.name}</div>
+                        <div className="text-[11px] text-[var(--muted)] mb-2">{s.region}, {s.country}</div>
+                        <div className="text-[11px] text-[var(--faint)] mb-2">Publicly documented reference site.</div>
+                        <button className="btn btn-sm" onClick={() => setCenter([Number(s.lat), Number(s.lon)])}>Select</button>
+                      </div>
+                    </Popup>
+                  </CircleMarker>
+                ))}
             </MapContainer>
-          </div>
-          <div style={{display:'flex', gap:16, marginTop:10, fontSize:12, color:'var(--muted)', flexWrap:'wrap'}}>
-            <span style={{display:'flex',alignItems:'center',gap:6}}><span style={{width:10,height:10,borderRadius:99,background:'#f43f5e'}}/>Critical</span>
-            <span style={{display:'flex',alignItems:'center',gap:6}}><span style={{width:10,height:10,borderRadius:99,background:'#fb923c'}}/>High</span>
-            <span style={{display:'flex',alignItems:'center',gap:6}}><span style={{width:10,height:10,borderRadius:99,background:'#fbbf24'}}/>Medium</span>
-            <span style={{display:'flex',alignItems:'center',gap:6}}><span style={{width:10,height:10,borderRadius:99,background:'#34d399'}}/>Low</span>
-            <span style={{display:'flex',alignItems:'center',gap:6}}><span style={{width:10,height:10,borderRadius:99,border:'1px dashed #5eead4'}}/>Known site (reference)</span>
-            <span style={{marginLeft:'auto'}}>Basemap: © OpenStreetMap, © CARTO, © Esri</span>
-          </div>
-        </div>
 
-        <div style={{display:'flex', flexDirection:'column', gap:14}}>
-          <div className="panel" style={{padding:18}}>
-            <div style={{fontWeight:650, marginBottom:10}}>Investigation panel</div>
-            {selected ? (
-              <div>
-                <div style={{fontSize:13, color:'var(--muted)', marginBottom:10}}>Latest analysis</div>
-                <div style={{fontWeight:600, fontSize:16, marginBottom:6}}>{selected.label || 'Potential Dumping Site'}</div>
-                <div style={{display:'flex', gap:8, marginBottom:12}}>
-                  <span className={riskBadge(selected.risk)}>{selected.risk}</span>
-                  <span className="badge badge-info">{((selected.confidence||0)*100).toFixed(0)}% conf.</span>
-                </div>
-                <div style={{fontSize:13, lineHeight:1.9, color:'#cfe2da'}}>
-                  <div><span style={{color:'var(--muted)'}}>Area (est.):</span> {selected.area_ha} ha</div>
-                  <div><span style={{color:'var(--muted)'}}>Coords:</span> {selected.lat?.toFixed(4)}, {selected.lon?.toFixed(4)}</div>
-                  <div><span style={{color:'var(--muted)'}}>Status:</span> {selected.status || 'requires_verification'}</div>
-                  {selected.observation && <div><span style={{color:'var(--muted)'}}>Scene:</span> {selected.observation.capture_date}</div>}
-                </div>
-                {selected.observation?.thumbnail && <img src={selected.observation.thumbnail} alt="Sentinel-2 scene" style={{width:'100%', marginTop:12, borderRadius:10, border:'1px solid var(--line)', height:180, objectFit:'cover'}} />}
-                {selected.id && <Link to={`/investigation/${selected.id}`} className="btn btn-primary btn-sm" style={{marginTop:12, width:'100%', justifyContent:'center'}}>Open full investigation</Link>}
-                <p style={{fontSize:11, color:'#6f8a81', marginTop:10, lineHeight:1.6}}>Potential screening result. Not a confirmed illegal landfill.</p>
-              </div>
-            ) : (
-              <div style={{color:'var(--muted)', fontSize:13, lineHeight:1.7}}>Click a marker, or search a location and run <b>Analyze location</b> to fetch real Sentinel-2 imagery and generate a screening result.</div>
-            )}
-          </div>
+            <AnimatePresence>
+              {loading && (
+                <motion.div
+                  className="absolute inset-0 z-[500] bg-[#060b0f]/80 backdrop-blur-sm flex items-center justify-center"
+                  initial={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                >
+                  <div className="text-center">
+                    <Skeleton className="h-8 w-8 !rounded-full mx-auto mb-3" />
+                    <div className="mono text-[10px] tracking-[0.16em] text-[var(--muted)]">INITIALIZING MAP LAYERS</div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
-          <div className="panel" style={{padding:18}}>
-            <div style={{fontWeight:650, marginBottom:10}}>Detections ({filtered.length})</div>
-            <div style={{display:'flex', flexDirection:'column', gap:8, maxHeight:260, overflow:'auto', paddingRight:4}}>
-              {filtered.length===0 && <div style={{fontSize:13, color:'var(--muted)'}}>No detections loaded. Run a scan from Dashboard or analyze a location.</div>}
-              {filtered.map((d:any)=>(
-                <button key={d.id} onClick={()=>{ setSelected(d); setCenter([d.lat,d.lon]) }} style={{textAlign:'left', padding:'10px 10px', borderRadius:10, border:'1px solid #1e2d29', background: selected?.id===d.id?'#162420':'#101816', cursor:'pointer', color:'inherit'}}>
-                  <div style={{display:'flex', justifyContent:'space-between', gap:8}}><span style={{fontSize:13, fontWeight:600}}>#{d.id} {d.region||d.country||'Site'}</span><span className={riskBadge(d.risk)} style={{fontSize:10}}>{d.risk}</span></div>
-                  <div style={{fontSize:11, color:'var(--muted)', marginTop:4}}>{d.lat.toFixed(3)}, {d.lon.toFixed(3)} · {d.area_ha} ha</div>
-                </button>
+            <div className="absolute left-3 bottom-8 z-[500] flex flex-wrap gap-2.5 rounded-xl border border-[var(--line)] bg-[rgba(6,11,15,.8)] px-3 py-2 backdrop-blur-md">
+              {[
+                ['#f43f5e', 'Critical'],
+                ['#fb923c', 'High'],
+                ['#fbbf24', 'Medium'],
+                ['#34d399', 'Low'],
+                ['#5eead4', 'Reference'],
+              ].map(([c, l]) => (
+                <span key={l} className="flex items-center gap-1.5 text-[10px] text-[var(--muted)]">
+                  <span className="w-2 h-2 rounded-full" style={{ background: c, boxShadow: `0 0 8px ${c}` }} /> {l}
+                </span>
               ))}
             </div>
           </div>
+          <div className="text-[10px] text-[var(--faint)] mt-2.5 leading-relaxed">
+            Basemap: © OpenStreetMap, © CARTO, © Esri. Detection boundaries are screening estimates drawn from analysis results — not surveyed perimeters.
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <AnimatePresence mode="wait">
+            {selected ? (
+              <motion.div
+                key={`panel-${selected.id}`}
+                initial={reduced ? false : { opacity: 0, x: 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={reduced ? { opacity: 0 } : { opacity: 0, x: 18 }}
+                transition={{ duration: reduced ? 0 : 0.32, ease: EASE }}
+              >
+                <Panel className="p-5">
+                  <div className="flex items-start justify-between gap-3 mb-4">
+                    <div>
+                      <div className="kicker mb-2">Intelligence panel</div>
+                      <div className="font-display text-[16px] font-semibold">{selected.label || 'Potential Dumping Site'}</div>
+                    </div>
+                    <button className="icon-btn !w-7 !h-7" onClick={() => setSelected(null)} aria-label="Close panel"><X size={13} /></button>
+                  </div>
+                  <div className="flex gap-2 flex-wrap mb-4">
+                    <Badge level={selected.risk} />
+                    <span className="badge badge-info">{((selected.confidence || 0) * 100).toFixed(0)}% confidence</span>
+                    <span className="badge badge-neutral">{selected.status || 'requires_verification'}</span>
+                  </div>
+                  <div className="space-y-2 text-[12.5px]">
+                    <Row k="Coordinates" v={`${Number(selected.lat).toFixed(5)}, ${Number(selected.lon).toFixed(5)}`} />
+                    <Row k="Est. area" v={`${selected.area_ha} ha`} />
+                    <Row k="Last seen" v={fmtDate(selected.last_seen)} />
+                    {selected.observation && <Row k="Scene" v={selected.observation.capture_date} />}
+                  </div>
+                  {selected.observation?.thumbnail && (
+                    <motion.img
+                      src={selected.observation.thumbnail}
+                      alt="Sentinel-2 scene"
+                      className="w-full h-[170px] object-cover rounded-xl border border-[var(--line)] mt-4"
+                      initial={{ opacity: 0, scale: 1.03 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      transition={transition(0.4)}
+                    />
+                  )}
+                  {selected.id && (
+                    <Link to={`/investigation/${selected.id}`} className="btn btn-primary btn-sm w-full mt-4">
+                      Open full investigation
+                    </Link>
+                  )}
+                  <p className="text-[10px] text-[var(--faint)] mt-3 mb-0 leading-relaxed">
+                    Potential screening result. Field verification required.
+                  </p>
+                </Panel>
+              </motion.div>
+            ) : (
+              <motion.div key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                <Panel className="p-5">
+                  <EmptyState
+                    icon={<MapPin size={25} />}
+                    title="Select a marker"
+                    description="Click a detection or reference site to focus the map and open its intelligence panel."
+                  />
+                </Panel>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <Panel className="p-5">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="font-semibold text-[13px]">Detections <span className="text-[var(--muted)] font-normal">({filtered.length})</span></div>
+              <ScanEye size={15} className="text-[var(--accent-2)]" />
+            </div>
+            <div className="flex flex-col gap-2 max-h-[300px] overflow-y-auto pr-1">
+              {filtered.length === 0 && <div className="text-[12px] text-[var(--muted)] py-3">No detections match this filter.</div>}
+              {filtered.map((d, i) => (
+                <motion.button
+                  key={d.id}
+                  onClick={() => focus(d)}
+                  className={`text-left w-full rounded-xl px-3 py-2.5 border transition-colors ${
+                    selected?.id === d.id ? 'border-[rgba(94,234,212,.35)] bg-[rgba(52,211,153,.09)]' : 'border-[var(--line)] bg-[rgba(255,255,255,.018)]'
+                  }`}
+                  initial={reduced ? false : { opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={transition(0.28, i * 0.025)}
+                  whileHover={{ x: 2 }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12.5px] font-medium truncate">#{d.id} {d.region || d.country || 'Site'}</span>
+                    <span className={`badge ${riskBadge(d.risk).split(' ')[1]}`} style={{ fontSize: 9 }}>{d.risk}</span>
+                  </div>
+                  <div className="mono text-[10px] text-[var(--muted)] mt-1.5">
+                    {Number(d.lat).toFixed(3)}, {Number(d.lon).toFixed(3)} · {d.area_ha} ha
+                  </div>
+                </motion.button>
+              ))}
+            </div>
+          </Panel>
+
+          <div className="flex items-center gap-2 text-[10.5px] text-[var(--faint)] px-1">
+            <Radar size={13} className="text-[var(--accent)]" /> Real observations · screening results only
+          </div>
         </div>
       </div>
+
+      <ScanOverlay
+        open={scanOpen}
+        running={scanRunning}
+        error={scanError}
+        onClose={() => setScanOpen(false)}
+        context="Fetching a real Sentinel-2 scene and running spectral screening for the selected location"
+      />
+    </div>
+  )
+}
+
+function Row({ k, v }: { k: string; v: string }) {
+  return (
+    <div className="flex justify-between gap-4 border-b border-[var(--line)] pb-2">
+      <span className="text-[var(--muted)]">{k}</span>
+      <span className="text-right mono text-[11.5px]">{v}</span>
     </div>
   )
 }

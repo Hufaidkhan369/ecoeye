@@ -12,7 +12,12 @@ async def test_root():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         r = await ac.get("/")
     assert r.status_code == 200
-    assert r.json()["name"] == "EcoEye"
+    # When the frontend is built, FastAPI serves the SPA shell at /.
+    # Without a build it returns a small JSON status payload.
+    if r.headers.get("content-type", "").startswith("text/html"):
+        assert "EcoEye" in r.text
+    else:
+        assert r.json()["name"] == "EcoEye"
 
 @pytest.mark.anyio
 async def test_health():

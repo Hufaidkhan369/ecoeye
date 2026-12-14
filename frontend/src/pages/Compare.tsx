@@ -1,35 +1,22 @@
 import { useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { GitCompareArrows, AlertTriangle, Play, CalendarDays } from 'lucide-react'
 import { api } from '../api'
-import { GitCompareArrows, AlertTriangle } from 'lucide-react'
-
-function CompareSlider({ before, after, beforeLabel, afterLabel }: {before:string; after:string; beforeLabel:string; afterLabel:string}) {
-  const [pos, setPos] = useState(50)
-  return (
-    <div className="compare-wrap" onMouseMove={(e)=>{ if(e.buttons!==1) return; const r=e.currentTarget.getBoundingClientRect(); setPos(Math.min(100, Math.max(0, ((e.clientX-r.left)/r.width)*100))) }}
-      onTouchMove={(e)=>{ const t=e.touches[0]; const r=e.currentTarget.getBoundingClientRect(); setPos(Math.min(100, Math.max(0, ((t.clientX-r.left)/r.width)*100))) }}>
-      <img src={after} alt="After" />
-      <div className="compare-overlay" style={{width:`${pos}%`}}>
-        <img src={before} alt="Before" style={{width: `calc(100vw * 0.55)` , maxWidth:'1200px'}} />
-      </div>
-      <div className="compare-handle" style={{left:`${pos}%`}}><GitCompareArrows size={16}/></div>
-      <div className="compare-label" style={{left:14}}>{beforeLabel}</div>
-      <div className="compare-label" style={{right:14}}>{afterLabel}</div>
-      <input type="range" min={0} max={100} value={pos} onChange={e=>setPos(Number(e.target.value))}
-        style={{position:'absolute', inset:0, width:'100%', height:'100%', opacity:0, cursor:'ew-resize'}} aria-label="Comparison slider" />
-    </div>
-  )
-}
+import { Badge, EmptyState, Panel, SectionHeader, Skeleton, StatCard } from '../components/UI'
+import ComparisonSlider from '../components/ComparisonSlider'
+import ScanOverlay from '../components/ScanOverlay'
+import { transition } from '../lib/motion'
 
 const PRESETS = [
-  {name:'Ghazipur Landfill, Delhi', lat:28.6245, lon:77.3278, country:'India', region:'Delhi'},
-  {name:'Bhalswa Landfill, Delhi', lat:28.7394, lon:77.1577, country:'India', region:'Delhi'},
-  {name:'Deonar Dumping Ground, Mumbai', lat:19.0711, lon:72.9253, country:'India', region:'Mumbai'},
-  {name:'Olusosun Dumpsite, Lagos', lat:6.5938, lon:3.3815, country:'Nigeria', region:'Lagos'},
+  { name: 'Ghazipur Landfill, Delhi', lat: 28.6245, lon: 77.3278, country: 'India', region: 'Delhi' },
+  { name: 'Bhalswa Landfill, Delhi', lat: 28.7394, lon: 77.1577, country: 'India', region: 'Delhi' },
+  { name: 'Deonar Dumping Ground, Mumbai', lat: 19.0711, lon: 72.9253, country: 'India', region: 'Mumbai' },
+  { name: 'Olusosun Dumpsite, Lagos', lat: 6.5938, lon: 3.3815, country: 'Nigeria', region: 'Lagos' },
 ]
 
 export default function Compare() {
-  const today = new Date().toISOString().slice(0,10)
-  const lastYear = new Date(Date.now()-365*24*3600*1000).toISOString().slice(0,10)
+  const today = new Date().toISOString().slice(0, 10)
+  const lastYear = new Date(Date.now() - 365 * 24 * 3600 * 1000).toISOString().slice(0, 10)
   const [lat, setLat] = useState('28.6245')
   const [lon, setLon] = useState('77.3278')
   const [name, setName] = useState('Ghazipur Landfill, Delhi')
@@ -38,112 +25,200 @@ export default function Compare() {
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState('')
   const [res, setRes] = useState<any>(null)
+  const [scanOpen, setScanOpen] = useState(false)
+  const [scanError, setScanError] = useState('')
+  const reduced = useReducedMotion()
 
-  const run = async (e:any) => {
-    e.preventDefault(); setLoading(true); setErr(''); setRes(null)
+  const run = async (e: any) => {
+    e.preventDefault()
+    setLoading(true)
+    setErr('')
+    setRes(null)
+    setScanOpen(true)
+    setScanError('')
     try {
       const r = await api.compare({ lat: parseFloat(lat), lon: parseFloat(lon), before, after, name, known: true })
       setRes(r)
-    } catch(e:any){ setErr(e.message) } finally { setLoading(false) }
+      window.setTimeout(() => setScanOpen(false), 1200)
+    } catch (e: any) {
+      setErr(e.message)
+      setScanError(e.message)
+    } finally {
+      setLoading(false)
+    }
   }
+
+  const changePct = Number(res?.change?.change_pct ?? 0)
 
   return (
     <div>
-      <div style={{marginBottom:20}}>
-        <div className="kicker" style={{marginBottom:6}}>Change detection</div>
-        <h1 style={{fontSize:28, margin:0, letterSpacing:'-0.02em'}}>Satellite Change Detection Lab</h1>
-        <p style={{color:'var(--muted)', margin:'8px 0 0', fontSize:14, maxWidth:820}}>Compare two real Sentinel-2 observations of the same location. EcoEye fetches actual imagery from Copernicus/ESA (Earth Search) and runs spectral screening on both dates to estimate surface change.</p>
-      </div>
+      <SectionHeader
+        kicker="Change detection lab"
+        title="Satellite Change Detection"
+        description="Compare two real Sentinel-2 observations of the same location. EcoEye fetches actual Copernicus / ESA imagery and runs transparent spectral screening on both dates."
+      />
 
-      <div style={{display:'grid', gridTemplateColumns:'360px minmax(0,1fr)', gap:16, alignItems:'start'}}>
-        <div className="panel" style={{padding:20}}>
-          <div style={{fontWeight:650, marginBottom:14}}>Comparison setup</div>
-          <form onSubmit={run} style={{display:'flex', flexDirection:'column', gap:12}}>
-            <label className="field">Preset location
-              <select className="input" value={name} onChange={e=>{ const p=PRESETS.find(x=>x.name===e.target.value); if(p){ setName(p.name); setLat(String(p.lat)); setLon(String(p.lon)); } }}>
-                {PRESETS.map(p=><option key={p.name} value={p.name}>{p.name}</option>)}
+      <div className="grid xl:grid-cols-[350px_minmax(0,1fr)] gap-4 items-start">
+        <Panel className="p-5">
+          <div className="font-semibold text-[14px] mb-4 flex items-center gap-2">
+            <GitCompareArrows size={16} className="text-[var(--accent-2)]" /> Comparison setup
+          </div>
+          <form onSubmit={run} className="flex flex-col gap-3.5">
+            <label className="field">
+              Preset location
+              <select
+                className="input"
+                value={name}
+                onChange={(e) => {
+                  const p = PRESETS.find((x) => x.name === e.target.value)
+                  if (p) {
+                    setName(p.name)
+                    setLat(String(p.lat))
+                    setLon(String(p.lon))
+                  }
+                }}
+              >
+                {PRESETS.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
                 <option value={name}>Custom</option>
               </select>
             </label>
-            <label className="field">Location name<input className="input" value={name} onChange={e=>setName(e.target.value)} /></label>
-            <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:10}}>
-              <label className="field">Latitude<input className="input" value={lat} onChange={e=>setLat(e.target.value)} /></label>
-              <label className="field">Longitude<input className="input" value={lon} onChange={e=>setLon(e.target.value)} /></label>
+            <label className="field">Location name<input className="input" value={name} onChange={(e) => setName(e.target.value)} /></label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="field">Latitude<input className="input" value={lat} onChange={(e) => setLat(e.target.value)} /></label>
+              <label className="field">Longitude<input className="input" value={lon} onChange={(e) => setLon(e.target.value)} /></label>
             </div>
-            <label className="field">Before date (earlier)<input className="input" type="date" value={before} onChange={e=>setBefore(e.target.value)} /></label>
-            <label className="field">After date (later)<input className="input" type="date" value={after} onChange={e=>setAfter(e.target.value)} /></label>
-            <button className="btn btn-primary" type="submit" disabled={loading} style={{justifyContent:'center'}}>{loading? 'Fetching real satellite imagery...' : 'Run comparison'}</button>
+            <label className="field">Before date
+              <div className="relative">
+                <CalendarDays size={14} className="absolute left-3 top-3 text-[var(--muted)]" />
+                <input className="input !pl-9" type="date" value={before} onChange={(e) => setBefore(e.target.value)} />
+              </div>
+            </label>
+            <label className="field">After date
+              <div className="relative">
+                <CalendarDays size={14} className="absolute left-3 top-3 text-[var(--muted)]" />
+                <input className="input !pl-9" type="date" value={after} onChange={(e) => setAfter(e.target.value)} />
+              </div>
+            </label>
+            <motion.button className="btn btn-primary w-full mt-1" type="submit" disabled={loading} whileTap={{ scale: 0.985 }}>
+              <Play size={14} /> {loading ? 'Fetching real imagery…' : 'Run comparison'}
+            </motion.button>
           </form>
-          <p style={{fontSize:11, color:'#6f8a81', marginTop:14, lineHeight:1.7}}>Uses nearest available Sentinel-2 L2A scene within ±45 days of each date. Cloud-masked selection. Real imagery; heuristic change estimate.</p>
-        </div>
+          <p className="text-[10px] text-[var(--faint)] mt-4 leading-relaxed mb-0">
+            Nearest available Sentinel-2 L2A scene within ±45 days of each date. Cloud-aware selection. Change values are heuristic estimates.
+          </p>
+        </Panel>
 
-        <div style={{display:'flex', flexDirection:'column', gap:16}}>
-          {err && <div className="panel" style={{padding:14, color:'#fda4af', borderColor:'rgba(244,63,94,0.3)'}}>{err}</div>}
-          {!res && !loading && <div className="panel" style={{padding:40, textAlign:'center', color:'var(--muted)'}}>
-            <GitCompareArrows size={34} style={{margin:'0 auto 12px', display:'block', color:'var(--accent)'}} />
-            <div style={{fontWeight:600, color:'#d7e7e1', marginBottom:6}}>Ready to compare</div>
-            <div style={{fontSize:14}}>Pick a location and two dates, then run comparison to fetch real Sentinel-2 observations.</div>
-          </div>}
-          {loading && <div className="panel" style={{padding:40, textAlign:'center', color:'var(--muted)'}}>Fetching real Sentinel-2 imagery from Earth Search STAC and analyzing pixels…</div>}
+        <div className="flex flex-col gap-4">
+          <AnimatePresence>
+            {err && (
+              <motion.div
+                className="rounded-xl border border-[rgba(244,63,94,.3)] bg-[rgba(244,63,94,.08)] px-4 py-3 text-[12px] text-[#fecdd3]"
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+              >
+                {err}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-          {res && (<>
-            <div className="panel" style={{padding:18}}>
-              <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:12, gap:10, flexWrap:'wrap'}}>
-                <div><div style={{fontWeight:650}}>Before / After — real Sentinel-2 imagery</div>
-                <div style={{fontSize:12, color:'var(--muted)', marginTop:4}}>{res.before.observation.item_id} → {res.after.observation.item_id}</div></div>
-                <div style={{display:'flex', gap:8}}>
-                  <span className="badge badge-info">{res.before.observation.capture_date}</span>
-                  <span style={{color:'var(--muted)'}}>→</span>
-                  <span className="badge badge-info">{res.after.observation.capture_date}</span>
-                </div>
-              </div>
-              <CompareSlider
-                before={res.before.observation.thumbnail || res.before.observation.tile_url}
-                after={res.after.observation.thumbnail || res.after.observation.tile_url}
-                beforeLabel={`BEFORE ${res.before.observation.capture_date}`}
-                afterLabel={`AFTER ${res.after.observation.capture_date}`} />
-              <div style={{display:'flex', gap:16, marginTop:10, fontSize:11, color:'#6f8a81'}}>
-                <span>Source: {res.before.observation.source}</span>
-                <span>Cloud: {res.before.observation.cloud_cover}% / {res.after.observation.cloud_cover}%</span>
-                <span>Resolution: 10m</span>
-              </div>
+          {loading && (
+            <div className="flex flex-col gap-4">
+              <Skeleton className="h-[420px] w-full !rounded-2xl" />
+              <div className="grid grid-cols-4 gap-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24" />)}</div>
             </div>
+          )}
 
-            <div style={{display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:14}}>
-              {[
-                {label:'Previous est. area', value:`${res.before.analysis.area_ha} ha`},
-                {label:'Current est. area', value:`${res.after.analysis.area_ha} ha`},
-                {label:'Change', value:`${res.change.change_pct > 0 ? '+' : ''}${res.change.change_pct}%`, color: res.change.change_pct>10?'#fb923c': res.change.change_pct < -10?'#60a5fa':'#34d399'},
-                {label:'Confidence', value:`${(res.change.confidence*100).toFixed(0)}%`},
-              ].map(s=>(
-                <div key={s.label} className="panel stat-card">
-                  <div style={{fontSize:12, color:'var(--muted)'}}>{s.label}</div>
-                  <div className="stat-value" style={{color:(s as any).color || '#eef8f4'}}>{s.value}</div>
-                </div>
-              ))}
-            </div>
+          {!res && !loading && (
+            <Panel>
+              <EmptyState
+                icon={<GitCompareArrows size={30} />}
+                title="Ready to compare"
+                description="Choose a location and two dates, then run the comparison to retrieve real Sentinel-2 observations."
+              />
+            </Panel>
+          )}
 
-            <div className="panel" style={{padding:20}}>
-              <div style={{fontWeight:650, marginBottom:10, display:'flex', alignItems:'center', gap:8}}><AlertTriangle size={16} color="#fbbf24"/> Change summary</div>
-              <p style={{margin:0, lineHeight:1.8, color:'#d7e7e1'}}>{res.change.summary}</p>
-              <div style={{marginTop:16, display:'grid', gridTemplateColumns:'1fr 1fr', gap:14}}>
-                <div className="panel-soft" style={{padding:14}}>
-                  <div className="kicker" style={{marginBottom:8}}>Before signals</div>
-                  <div style={{fontSize:12, color:'#b7ccc4', lineHeight:1.9, fontFamily:'var(--mono)'}}>
-                    {Object.entries(res.before.analysis.signals||{}).slice(0,7).map(([k,v])=><div key={k}>{k}: {String(v)}</div>)}
+          {res && !loading && (
+            <motion.div
+              className="flex flex-col gap-4"
+              initial={reduced ? false : { opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={transition(0.42)}
+            >
+              <Panel className="p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+                  <div>
+                    <div className="font-semibold text-[14px]">Before / After · real Sentinel-2 imagery</div>
+                    <div className="mono text-[10px] text-[var(--muted)] mt-1">{res.before.observation.item_id} → {res.after.observation.item_id}</div>
+                  </div>
+                  <div className="flex items-center gap-2 text-[11px]">
+                    <Badge level="info">{res.before.observation.capture_date}</Badge>
+                    <span className="text-[var(--faint)]">→</span>
+                    <Badge level="info">{res.after.observation.capture_date}</Badge>
                   </div>
                 </div>
-                <div className="panel-soft" style={{padding:14}}>
-                  <div className="kicker" style={{marginBottom:8}}>After signals</div>
-                  <div style={{fontSize:12, color:'#b7ccc4', lineHeight:1.9, fontFamily:'var(--mono)'}}>
-                    {Object.entries(res.after.analysis.signals||{}).slice(0,7).map(([k,v])=><div key={k}>{k}: {String(v)}</div>)}
-                  </div>
+                <ComparisonSlider
+                  before={res.before.observation.thumbnail || res.before.observation.tile_url}
+                  after={res.after.observation.thumbnail || res.after.observation.tile_url}
+                  beforeLabel={res.before.observation.capture_date}
+                  afterLabel={res.after.observation.capture_date}
+                />
+                <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-[10px] text-[var(--faint)] mt-3 mono">
+                  <span>SOURCE · {res.before.observation.source}</span>
+                  <span>CLOUD · {res.before.observation.cloud_cover}% / {res.after.observation.cloud_cover}%</span>
+                  <span>RESOLUTION · 10 m</span>
                 </div>
+              </Panel>
+
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <StatCard label="Previous est. area" value={`${res.before.analysis.area_ha}`} suffix="ha" index={0} />
+                <StatCard label="Current est. area" value={`${res.after.analysis.area_ha}`} suffix="ha" index={1} />
+                <StatCard
+                  label="Change"
+                  value={`${changePct > 0 ? '+' : ''}${changePct}`}
+                  suffix="%"
+                  accent={changePct > 10 ? '#fb923c' : changePct < -10 ? '#38bdf8' : '#34d399'}
+                  index={2}
+                />
+                <StatCard label="Confidence" value={(res.change.confidence * 100).toFixed(0)} suffix="%" index={3} />
               </div>
-              <p style={{fontSize:11, color:'#6f8a81', marginTop:14, lineHeight:1.7}}>{res.model_note}</p>
-            </div>
-          </>)}
+
+              <Panel className="p-5">
+                <div className="font-semibold text-[14px] mb-3 flex items-center gap-2">
+                  <AlertTriangle size={16} className="text-[var(--warn)]" /> Change summary
+                </div>
+                <p className="text-[13px] leading-[1.85] text-[#d5e5df] m-0">{res.change.summary}</p>
+                <div className="grid md:grid-cols-2 gap-3 mt-5">
+                  <SignalBlock title="Before signals" signals={res.before.analysis.signals ?? {}} />
+                  <SignalBlock title="After signals" signals={res.after.analysis.signals ?? {}} />
+                </div>
+                <p className="text-[10px] text-[var(--faint)] mt-4 mb-0 leading-relaxed">{res.model_note}</p>
+              </Panel>
+            </motion.div>
+          )}
         </div>
+      </div>
+
+      <ScanOverlay
+        open={scanOpen}
+        running={loading}
+        error={scanError}
+        onClose={() => setScanOpen(false)}
+        context="Retrieving two real Sentinel-2 scenes and analysing spectral change"
+      />
+    </div>
+  )
+}
+
+function SignalBlock({ title, signals }: { title: string; signals: Record<string, any> }) {
+  return (
+    <div className="panel-soft p-4">
+      <div className="kicker mb-3">{title}</div>
+      <div className="mono text-[10.5px] leading-[2] text-[#b7ccc4]">
+        {Object.entries(signals)
+          .slice(0, 7)
+          .map(([k, v]) => <div key={k} className="flex justify-between gap-3"><span className="text-[var(--muted)]">{k}</span><span>{String(v)}</span></div>)}
       </div>
     </div>
   )

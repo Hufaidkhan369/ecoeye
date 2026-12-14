@@ -1,132 +1,349 @@
+import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { Radar, ArrowRight, Satellite, ShieldAlert, Globe2, Activity, Eye, ChevronRight, MapPin } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import {
+  motion,
+  useReducedMotion,
+  useScroll,
+  useTransform,
+} from 'framer-motion'
+import {
+  Radar,
+  ArrowRight,
+  Satellite,
+  Globe2,
+  Activity,
+  ScanEye,
+  MapPin,
+  ChevronRight,
+  BellRing,
+} from 'lucide-react'
 import { api } from '../api'
+import EarthVisual from '../components/EarthVisual'
+import { Reveal, StaggerGroup, StaggerItem, StaggerText } from '../components/Reveal'
+import { transition } from '../lib/motion'
+import { useState } from 'react'
+
+const FEATURES = [
+  {
+    icon: Satellite,
+    title: 'Real satellite imagery',
+    body: 'Live Sentinel-2 L2A scenes from Copernicus / ESA via Earth Search STAC — with scene ID, date, cloud cover and resolution preserved.',
+    accent: '#38bdf8',
+  },
+  {
+    icon: ScanEye,
+    title: 'Transparent spectral screening',
+    body: 'Pixel-level proxies for vegetation, bare soil, brightness and texture. Confidence and model version shown on every result.',
+    accent: '#34d399',
+  },
+  {
+    icon: Activity,
+    title: 'Change detection lab',
+    body: 'Compare two real observations of the same location to estimate surface change, expansion and disturbance over time.',
+    accent: '#a78bfa',
+  },
+  {
+    icon: BellRing,
+    title: 'Evidence-led alerts',
+    body: 'Risk-ranked alerts with coordinates, source imagery and recommended verification steps — never presented as ground truth.',
+    accent: '#fb923c',
+  },
+]
+
+const STEPS = [
+  { n: '01', title: 'Select an area', body: 'Search any place on Earth, pick a documented reference site, or create a monitoring zone.' },
+  { n: '02', title: 'Fetch real imagery', body: 'EcoEye queries the public Earth Search STAC catalogue for the nearest usable Sentinel-2 pass.' },
+  { n: '03', title: 'Screen & compare', body: 'The baseline spectral model analyses real pixels; the change lab compares two dates.' },
+  { n: '04', title: 'Investigate & act', body: 'Every result becomes an evidence-backed report for field verification and response.' },
+]
 
 export default function Landing() {
   const [stats, setStats] = useState<any>(null)
   const [sites, setSites] = useState<any[]>([])
-  useEffect(() => { api.stats().then(setStats).catch(()=>{}); api.knownSites().then(d=>setSites((d.sites||[]).slice(0,6))).catch(()=>{}) }, [])
-  const t = stats?.totals || {}
+  const [menu, setMenu] = useState(false)
+  const reduced = useReducedMotion()
+  const heroRef = useRef<HTMLDivElement>(null)
+  const { scrollYProgress } = useScroll({ target: heroRef, offset: ['start start', 'end start'] })
+  const visualY = useTransform(scrollYProgress, [0, 1], [0, reduced ? 0 : 46])
+
+  useEffect(() => {
+    api.stats().then(setStats).catch(() => {})
+    api.knownSites().then((d) => setSites((d.sites || []).slice(0, 6))).catch(() => {})
+  }, [])
+
+  const totals = stats?.totals ?? {}
+
   return (
-    <div style={{minHeight:'100vh', background:'var(--bg)', color:'var(--text)'}}>
-      <header style={{display:'flex', justifyContent:'space-between', alignItems:'center', padding:'20px 40px', borderBottom:'1px solid var(--line)', position:'sticky', top:0, background:'rgba(10,15,13,0.85)', backdropFilter:'blur(10px)', zIndex:20}}>
-        <div style={{display:'flex', alignItems:'center', gap:10}}>
-          <div style={{width:38, height:38, borderRadius:10, background:'linear-gradient(135deg,#1a6a52,#34d399)', display:'flex', alignItems:'center', justifyContent:'center', color:'#06281d'}}><Radar size={20}/></div>
-          <span style={{fontWeight:700, fontSize:20}}>EcoEye</span>
+    <div className="min-h-screen overflow-hidden">
+      {/* Navigation */}
+      <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-[rgba(6,10,15,.76)] backdrop-blur-xl">
+        <div className="max-w-[1280px] mx-auto px-5 sm:px-8 h-[72px] flex items-center justify-between gap-4">
+          <Link to="/" className="flex items-center gap-3 no-underline text-[inherit]">
+            <motion.div
+              className="w-10 h-10 rounded-xl flex items-center justify-center"
+              style={{ background: 'linear-gradient(140deg,#0f766e,#14b8a6 52%,#34d399)' }}
+              whileHover={{ rotate: -8, scale: 1.06 }}
+              transition={transition(0.3)}
+            >
+              <Radar size={20} color="#04251c" />
+            </motion.div>
+            <div>
+              <div className="font-display font-semibold text-[18px] leading-none tracking-tight">EcoEye</div>
+              <div className="mono text-[8.5px] tracking-[0.17em] text-[var(--faint)] mt-1.5">EARTH INTELLIGENCE</div>
+            </div>
+          </Link>
+
+          <nav className="hidden md:flex items-center gap-1">
+            <a className="btn btn-ghost btn-sm" href="#platform">Platform</a>
+            <a className="btn btn-ghost btn-sm" href="#pipeline">Pipeline</a>
+            <a className="btn btn-ghost btn-sm" href="#coverage">Coverage</a>
+          </nav>
+
+          <div className="flex items-center gap-2">
+            <Link className="btn btn-sm hidden sm:inline-flex" to="/map">Explore map</Link>
+            <Link className="btn btn-primary btn-sm" to="/dashboard">
+              Open platform <ArrowRight size={14} />
+            </Link>
+            <button className="icon-btn md:hidden" onClick={() => setMenu((m) => !m)} aria-label="Menu">
+              {menu ? <span className="text-[16px]">×</span> : <span className="text-[16px]">☰</span>}
+            </button>
+          </div>
         </div>
-        <div style={{display:'flex', gap:10, alignItems:'center'}}>
-          <a className="btn btn-ghost btn-sm" href="#how">How it works</a>
-          <a className="btn btn-ghost btn-sm" href="#coverage">Coverage</a>
-          <Link className="btn btn-primary btn-sm" to="/dashboard">Open Platform <ArrowRight size={15}/></Link>
-        </div>
+        {menu && (
+          <motion.nav
+            className="md:hidden px-5 pb-4 flex flex-col gap-1"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+          >
+            <a className="btn btn-ghost btn-sm justify-start" href="#platform" onClick={() => setMenu(false)}>Platform</a>
+            <a className="btn btn-ghost btn-sm justify-start" href="#pipeline" onClick={() => setMenu(false)}>Pipeline</a>
+            <a className="btn btn-ghost btn-sm justify-start" href="#coverage" onClick={() => setMenu(false)}>Coverage</a>
+          </motion.nav>
+        )}
       </header>
 
-      <section style={{padding:'88px 40px 40px', maxWidth:1280, margin:'0 auto', display:'grid', gridTemplateColumns:'1.1fr 0.9fr', gap:40, alignItems:'center'}}>
-        <div>
-          <div className="kicker" style={{marginBottom:16, display:'flex', alignItems:'center', gap:10}}><span className="pulse-dot"/> Real-time satellite environmental intelligence</div>
-          <h1 style={{fontSize:58, lineHeight:1.02, letterSpacing:'-0.035em', margin:'0 0 22px', fontWeight:700}}>
-            See waste the<br/><span style={{color:'var(--accent)'}}>planet can't hide.</span>
-          </h1>
-          <p style={{fontSize:18, lineHeight:1.75, color:'#b7ccc4', maxWidth:640, margin:'0 0 30px'}}>
-            EcoEye uses real Sentinel-2 satellite imagery and AI-powered spectral analysis to detect potential landfill sites,
-            track expansion over time, and alert authorities before dumping becomes a crisis. Built on open Copernicus data — transparent, global, verifiable.
+      {/* Hero */}
+      <section ref={heroRef} className="relative max-w-[1280px] mx-auto px-5 sm:px-8 pt-16 md:pt-24 pb-10">
+        <div className="grid lg:grid-cols-[1.02fr_1fr] gap-10 lg:gap-14 items-center">
+          <div>
+            <motion.div
+              className="flex items-center gap-2"
+              initial={reduced ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={transition(0.5)}
+            >
+              <span className="pulse-dot" />
+              <span className="kicker">Real-time environmental intelligence</span>
+            </motion.div>
+
+            <h1 className="mt-6 mb-0 font-display text-[46px] sm:text-[60px] lg:text-[68px] leading-[0.98] font-semibold">
+              <StaggerText text="See what the" delay={0.18} />
+              <br />
+              <span className="bg-gradient-to-r from-[var(--accent-2)] via-[#7dd3fc] to-[var(--accent)] bg-clip-text text-transparent">
+                <StaggerText text="planet hides." delay={0.42} />
+              </span>
+            </h1>
+
+            <motion.p
+              className="text-[15px] sm:text-[17px] leading-[1.8] text-[#adc3bc] mt-6 mb-0 max-w-[620px]"
+              initial={reduced ? false : { opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={transition(0.55, 0.72)}
+            >
+              EcoEye turns real Sentinel-2 satellite observations into transparent screening for potential dumping sites —
+              tracking change, prioritising alerts, and preserving the evidence behind every result.
+            </motion.p>
+
+            <motion.div
+              className="flex flex-wrap gap-3 mt-8"
+              initial={reduced ? false : { opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={transition(0.5, 0.9)}
+            >
+              <Link className="btn btn-primary !px-6 !py-3" to="/dashboard">
+                Launch command center <ArrowRight size={16} />
+              </Link>
+              <Link className="btn !px-6 !py-3" to="/map">
+                <Globe2 size={16} /> Explore live map
+              </Link>
+            </motion.div>
+
+            <motion.div
+              className="grid grid-cols-3 gap-4 sm:gap-7 mt-10 pt-7 border-t border-[var(--line)]"
+              initial={reduced ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={transition(0.6, 1.1)}
+            >
+              {[
+                ['Real data', 'Sentinel-2 L2A · ESA'],
+                ['Global reach', 'Any coordinates'],
+                ['Transparent', 'Confidence + limits'],
+              ].map(([a, b]) => (
+                <div key={a}>
+                  <div className="text-[12.5px] font-semibold">{a}</div>
+                  <div className="text-[10.5px] text-[var(--muted)] mt-1.5 mono leading-relaxed">{b}</div>
+                </div>
+              ))}
+            </motion.div>
+          </div>
+
+          <motion.div style={{ y: visualY }} className="relative">
+            <motion.div
+              className="absolute -inset-6 rounded-[36px] blur-3xl opacity-40"
+              style={{ background: 'radial-gradient(circle at 60% 40%,rgba(56,189,248,.22),rgba(52,211,153,.14) 45%,transparent 72%)' }}
+              animate={reduced ? {} : { opacity: [0.3, 0.5, 0.3] }}
+              transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
+            />
+            <div className="relative">
+              <EarthVisual sites={sites} />
+              <motion.div
+                className="absolute -bottom-5 left-4 right-4 sm:left-8 sm:right-8 grid grid-cols-3 gap-2 sm:gap-3"
+                initial={reduced ? false : { opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={transition(0.6, 1.3)}
+              >
+                {[
+                  ['OBSERVATIONS', totals.satellite_observations ?? '—'],
+                  ['POTENTIAL SITES', totals.detections ?? '—'],
+                  ['HIGH PRIORITY', totals.high_priority ?? '—'],
+                ].map(([label, value]) => (
+                  <div key={label} className="panel px-3 sm:px-4 py-3 backdrop-blur-xl">
+                    <div className="font-display text-[19px] sm:text-[23px] font-semibold leading-none">{value}</div>
+                    <div className="mono text-[8px] tracking-[0.12em] text-[var(--muted)] mt-2 truncate">{label}</div>
+                  </div>
+                ))}
+              </motion.div>
+            </div>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* Feature grid */}
+      <section id="platform" className="max-w-[1280px] mx-auto px-5 sm:px-8 pt-20 md:pt-28">
+        <Reveal>
+          <div className="kicker mb-3">The platform</div>
+          <h2 className="text-[30px] sm:text-[38px] font-semibold m-0 max-w-[720px]">
+            Intelligence built on open, verifiable data.
+          </h2>
+          <p className="text-[13.5px] text-[var(--muted)] mt-3 max-w-[720px] leading-relaxed">
+            No fabricated imagery. No hidden confidence. Every observation links back to a real satellite scene.
           </p>
-          <div style={{display:'flex', gap:12, flexWrap:'wrap'}}>
-            <Link className="btn btn-primary" to="/dashboard">Launch Dashboard <ArrowRight size={16}/></Link>
-            <Link className="btn" to="/map">Explore Live Map <Globe2 size={16}/></Link>
-          </div>
-          <div style={{display:'flex', gap:28, marginTop:36, flexWrap:'wrap'}}>
-            {[['Real data','Sentinel-2 L2A / ESA'],['Global','Known sites + any coordinates'],['Transparent','Confidence & limits shown']].map(([a,b])=>(
-              <div key={a}><div style={{fontSize:13, fontWeight:600, color:'#e6f2ec'}}>{a}</div><div style={{fontSize:12, color:'var(--muted)', marginTop:4}}>{b}</div></div>
-            ))}
-          </div>
-        </div>
-        <div className="panel" style={{padding:0, overflow:'hidden', position:'relative', minHeight:420}}>
-          <div style={{position:'absolute', inset:0, background:'radial-gradient(ellipse at 70% 30%, rgba(52,211,153,0.18), transparent 55%), radial-gradient(ellipse at 20% 80%, rgba(94,234,212,0.10), transparent 50%), linear-gradient(180deg,#101a17,#0a100e)'}} />
-          <svg viewBox="0 0 600 420" style={{position:'absolute', inset:0, width:'100%', height:'100%', opacity:0.55}}>
-            <defs>
-              <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M 40 0 L 0 0 0 40" fill="none" stroke="#2a3d36" strokeWidth="0.6"/></pattern>
-            </defs>
-            <rect width="100%" height="100%" fill="url(#grid)" />
-            {[{x:320,y:160,r:46,c:'#f43f5e'},{x:180,y:250,r:28,c:'#fb923c'},{x:440,y:290,r:22,c:'#fbbf24'},{x:140,y:130,r:18,c:'#fb923c'},{x:480,y:120,r:16,c:'#fbbf24'}].map((p,i)=>(
-              <g key={i}>
-                <circle cx={p.x} cy={p.y} r={p.r} fill={p.c} fillOpacity="0.08" stroke={p.c} strokeOpacity="0.5" />
-                <circle cx={p.x} cy={p.y} r={p.r*0.35} fill={p.c} fillOpacity="0.25" />
-                <circle cx={p.x} cy={p.y} r="3" fill={p.c} />
-                <line x1={p.x+p.r*0.4} y1={p.y-p.r*0.4} x2={p.x+p.r+30} y2={p.y-p.r-10} stroke={p.c} strokeOpacity="0.5" strokeWidth="1"/>
-              </g>
-            ))}
-            <path d="M40 340 C 120 320, 180 360, 260 330 S 420 280, 560 300" fill="none" stroke="#34d399" strokeWidth="1.5" strokeOpacity="0.5" />
-          </svg>
-          <div style={{position:'absolute', left:20, bottom:20, right:20, display:'flex', gap:10}}>
-            {[{l:'Detections',v:t.detections??'—'},{l:'High priority',v:t.high_priority??'—'},{l:'Observations',v:t.satellite_observations??'—'}].map(s=>(
-              <div key={s.l} className="glass" style={{flex:1, padding:'14px 16px', borderRadius:12}}>
-                <div style={{fontSize:22, fontWeight:700}}>{s.v}</div>
-                <div style={{fontSize:11, color:'var(--muted)', marginTop:4}}>{s.l}</div>
+        </Reveal>
+
+        <StaggerGroup className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-9">
+          {FEATURES.map((f) => {
+            const Icon = f.icon
+            return (
+              <StaggerItem key={f.title}>
+                <div className="panel panel-hover h-full p-5 group">
+                  <motion.div
+                    className="w-11 h-11 rounded-xl flex items-center justify-center mb-5"
+                    style={{ background: `${f.accent}18`, border: `1px solid ${f.accent}40`, color: f.accent }}
+                    whileHover={{ rotate: -10, scale: 1.08 }}
+                    transition={transition(0.28)}
+                  >
+                    <Icon size={19} />
+                  </motion.div>
+                  <h3 className="text-[15px] font-semibold m-0 mb-2.5">{f.title}</h3>
+                  <p className="text-[12px] leading-[1.8] text-[var(--muted)] m-0">{f.body}</p>
+                </div>
+              </StaggerItem>
+            )
+          })}
+        </StaggerGroup>
+      </section>
+
+      {/* Pipeline */}
+      <section id="pipeline" className="max-w-[1280px] mx-auto px-5 sm:px-8 pt-20 md:pt-28">
+        <Reveal>
+          <div className="kicker mb-3">From orbit to action</div>
+          <h2 className="text-[30px] sm:text-[38px] font-semibold m-0">A transparent pipeline.</h2>
+        </Reveal>
+        <StaggerGroup className="grid sm:grid-cols-2 lg:grid-cols-4 gap-px mt-8 panel !p-0" gap={0.08}>
+          {STEPS.map((s, i) => (
+            <StaggerItem key={s.n} className="h-full">
+              <div className="relative h-full p-6 lg:p-7 bg-[rgba(8,14,20,.72)]">
+                <div className="mono text-[12px] text-[var(--accent-2)] mb-6">{s.n}</div>
+                <div className="w-8 h-px bg-[var(--accent-2)] opacity-60 mb-5" />
+                <h3 className="text-[16px] font-semibold m-0 mb-2.5">{s.title}</h3>
+                <p className="text-[12px] leading-[1.8] text-[var(--muted)] m-0">{s.body}</p>
+                {i < STEPS.length - 1 && (
+                  <ChevronRight className="absolute right-3 top-1/2 -translate-y-1/2 hidden lg:block text-[var(--faint)]" size={17} />
+                )}
               </div>
-            ))}
-          </div>
-          <div style={{position:'absolute', top:18, right:18}} className="badge badge-info"><span className="pulse-dot" style={{width:6,height:6}}/> LIVE SENTINEL-2 FEED</div>
-        </div>
-      </section>
-
-      <section style={{padding:'20px 40px 10px', maxWidth:1280, margin:'0 auto'}}>
-        <div style={{display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:16}}>
-          {[
-            {icon:Satellite, t:'Real satellite imagery', d:'Fetches actual Sentinel-2 L2A scenes via Copernicus/ESA Earth Search STAC for any location on Earth.'},
-            {icon:Eye, t:'AI spectral screening', d:'Analyzes real image pixels for low vegetation, bare-surface and waste-like spectral signatures. Transparent confidence.'},
-            {icon:Activity, t:'Change detection', d:'Compares two real observations across dates to flag expansion, new disturbance, and area change.'},
-            {icon:ShieldAlert, t:'Actionable alerts', d:'Generates prioritized alerts with evidence, coordinates, and recommended next steps — never false certainty.'},
-          ].map(f=>{ const I=f.icon; return (
-            <div key={f.t} className="panel" style={{padding:24}}>
-              <div style={{width:42, height:42, borderRadius:12, background:'rgba(52,211,153,0.1)', color:'var(--accent)', display:'flex', alignItems:'center', justifyContent:'center', marginBottom:14}}><I size={20}/></div>
-              <div style={{fontWeight:650, marginBottom:8, fontSize:16}}>{f.t}</div>
-              <div style={{fontSize:13, color:'var(--muted)', lineHeight:1.7}}>{f.d}</div>
-            </div>
-          )})}
-        </div>
-      </section>
-
-      <section id="how" style={{padding:'60px 40px', maxWidth:1280, margin:'0 auto'}}>
-        <div className="kicker" style={{marginBottom:10}}>How it works</div>
-        <h2 style={{fontSize:36, margin:'0 0 26px', letterSpacing:'-0.02em'}}>From satellite pass to action.</h2>
-        <div style={{display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:0}} className="panel">
-          {[['01','Select area','Pick any location or a known landfill site. Draw a monitoring zone.'],['02','Fetch real imagery','EcoEye pulls the latest cloud-filtered Sentinel-2 L2A scene from Earth Search.'],['03','Analyze & compare','Pixel spectral analysis flags waste-like signatures; two-date compare shows change.'],['04','Alert & act','Risk-ranked alerts with evidence drive field verification and response.']].map((s,i)=>(
-            <div key={s[0]} style={{padding:28, borderRight:i<3?'1px solid var(--line)':'none'}}>
-              <div style={{fontFamily:'var(--mono)', color:'var(--accent)', fontSize:13, marginBottom:14}}>{s[0]}</div>
-              <div style={{fontWeight:650, fontSize:17, marginBottom:8}}>{s[1]}</div>
-              <div style={{fontSize:13, color:'var(--muted)', lineHeight:1.7}}>{s[2]}</div>
-            </div>
+            </StaggerItem>
           ))}
-        </div>
+        </StaggerGroup>
       </section>
 
-      <section id="coverage" style={{padding:'10px 40px 70px', maxWidth:1280, margin:'0 auto'}}>
-        <div style={{display:'flex', justifyContent:'space-between', alignItems:'end', marginBottom:18}}>
-          <div><div className="kicker" style={{marginBottom:10}}>Real monitored locations</div>
-          <h2 style={{fontSize:32, margin:0, letterSpacing:'-0.02em'}}>Known landfill sites (live satellite lookup)</h2></div>
-          <Link className="btn btn-sm" to="/map">See all on map <ChevronRight size={15}/></Link>
-        </div>
-        <div style={{display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:14}}>
-          {sites.map((s:any)=>(
-            <div key={s.id} className="panel" style={{padding:18, display:'flex', gap:14, alignItems:'flex-start'}}>
-              <div style={{width:36, height:36, borderRadius:10, background:'rgba(251,146,60,0.12)', color:'#fdba74', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0}}><MapPin size={17}/></div>
+      {/* Coverage */}
+      <section id="coverage" className="max-w-[1280px] mx-auto px-5 sm:px-8 pt-20 md:pt-28 pb-10">
+        <Reveal>
+          <div className="flex flex-wrap items-end justify-between gap-4 mb-7">
+            <div>
+              <div className="kicker mb-3">Live coverage</div>
+              <h2 className="text-[30px] sm:text-[38px] font-semibold m-0">Documented reference sites.</h2>
+              <p className="text-[12.5px] text-[var(--muted)] mt-3 m-0 max-w-[640px]">
+                Publicly recorded locations used as monitoring seeds. Satellite scenes are fetched live when you run an analysis.
+              </p>
+            </div>
+            <Link to="/map" className="btn btn-sm">See them on the map <ChevronRight size={14} /></Link>
+          </div>
+        </Reveal>
+
+        <StaggerGroup className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {(sites.length ? sites : [
+            { id: 1, name: 'Ghazipur Landfill', region: 'Delhi', country: 'India', lat: 28.6245, lon: 77.3278 },
+            { id: 2, name: 'Deonar Dumping Ground', region: 'Mumbai', country: 'India', lat: 19.0711, lon: 72.9253 },
+            { id: 3, name: 'Olusosun Dumpsite', region: 'Lagos', country: 'Nigeria', lat: 6.5938, lon: 3.3815 },
+          ]).map((s: any) => (
+            <StaggerItem key={s.id}>
+              <motion.div className="panel panel-hover p-5 flex gap-4 items-start" whileHover={{ y: -3 }}>
+                <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-[rgba(251,146,60,.12)] text-[#fdba74] border border-[rgba(251,146,60,.25)]">
+                  <MapPin size={16} />
+                </div>
+                <div className="min-w-0">
+                  <div className="font-semibold text-[14px] truncate">{s.name}</div>
+                  <div className="text-[11.5px] text-[var(--muted)] mt-1">{s.region}, {s.country}</div>
+                  <div className="mono text-[10px] text-[var(--faint)] mt-2">{Number(s.lat).toFixed(4)}, {Number(s.lon).toFixed(4)}</div>
+                </div>
+                <span className="badge badge-medium ml-auto shrink-0">reference</span>
+              </motion.div>
+            </StaggerItem>
+          ))}
+        </StaggerGroup>
+      </section>
+
+      {/* Closing CTA */}
+      <section className="max-w-[1280px] mx-auto px-5 sm:px-8 pt-16 pb-24">
+        <Reveal>
+          <div className="relative panel !p-8 sm:!p-12 overflow-hidden">
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_20%,rgba(52,211,153,.14),transparent_50%),radial-gradient(circle_at_15%_90%,rgba(56,189,248,.12),transparent_50%)]" />
+            <div className="grid-lines absolute inset-0 opacity-30" />
+            <div className="relative flex flex-wrap items-center justify-between gap-6">
               <div>
-                <div style={{fontWeight:600, fontSize:15}}>{s.name}</div>
-                <div style={{fontSize:12, color:'var(--muted)', marginTop:4}}>{s.region}, {s.country}</div>
-                <div style={{fontSize:11, color:'#6f8a81', marginTop:6, fontFamily:'var(--mono)'}}>{s.lat.toFixed(4)}, {s.lon.toFixed(4)}</div>
+                <div className="kicker mb-3">Ready when you are</div>
+                <h2 className="text-[28px] sm:text-[38px] font-semibold m-0 max-w-[620px]">
+                  Turn a satellite pass into an investigation.
+                </h2>
               </div>
-              <span className="badge badge-medium" style={{marginLeft:'auto'}}>known site</span>
+              <Link to="/dashboard" className="btn btn-primary !px-6 !py-3">
+                Enter command center <ArrowRight size={16} />
+              </Link>
             </div>
-          ))}
-        </div>
-        <p style={{fontSize:12, color:'#6f8a81', marginTop:16, lineHeight:1.7}}>Coordinates from public records / OpenStreetMap / Wikipedia. Satellite observations fetched live from Copernicus Sentinel-2. Labels indicate "potential" detections — field verification required.</p>
+          </div>
+        </Reveal>
       </section>
 
-      <footer style={{borderTop:'1px solid var(--line)', padding:'28px 40px', display:'flex', justifyContent:'space-between', alignItems:'center', color:'var(--muted)', fontSize:13}}>
-        <div style={{display:'flex', alignItems:'center', gap:10}}><Radar size={16} color="var(--accent)"/><span style={{fontWeight:600, color:'#d7e7e1'}}>EcoEye</span><span>· Built for environmental accountability</span></div>
-        <div>Data: Copernicus Sentinel-2 (ESA) · Earth Search STAC · OpenStreetMap</div>
+      <footer className="border-t border-[var(--line)] px-5 sm:px-8 py-8">
+        <div className="max-w-[1280px] mx-auto flex flex-wrap items-center justify-between gap-4 text-[11px] text-[var(--muted)]">
+          <div className="flex items-center gap-2">
+            <Radar size={15} className="text-[var(--accent)]" />
+            <span className="font-semibold text-[var(--text)]">EcoEye</span>
+            <span>· Built for environmental accountability</span>
+          </div>
+          <div className="mono text-[10px]">Copernicus Sentinel-2 · Earth Search STAC · OpenStreetMap</div>
+        </div>
       </footer>
     </div>
   )

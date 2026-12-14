@@ -1,112 +1,185 @@
 import { useEffect, useState } from 'react'
-import { useParams, Link } from 'react-router-dom'
-import { api, fmtDate, riskBadge } from '../api'
-import { ArrowLeft, ExternalLink } from 'lucide-react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { Link, useParams } from 'react-router-dom'
+import { ArrowLeft, ExternalLink, FileText, ScanEye, MapPin, Clock } from 'lucide-react'
+import { api, fmtDate } from '../api'
+import { Badge, EmptyState, Panel, Skeleton } from '../components/UI'
+import { EASE, transition } from '../lib/motion'
 
 export default function Investigation() {
   const { id } = useParams()
   const [data, setData] = useState<any>(null)
   const [err, setErr] = useState('')
-  useEffect(()=>{ api.detection(Number(id)).then(setData).catch(e=>setErr(e.message)) }, [id])
-  if (err) return <div className="panel" style={{padding:20, color:'#fda4af'}}>{err}</div>
-  if (!data) return <div style={{color:'var(--muted)'}}>Loading investigation...</div>
-  const d = data.detection
-  const obs = data.observation
-  return (
-    <div>
-      <Link to="/dashboard" className="btn btn-ghost btn-sm" style={{marginBottom:14}}><ArrowLeft size={14}/> Back</Link>
-      <div style={{display:'flex', justifyContent:'space-between', alignItems:'flex-start', gap:16, flexWrap:'wrap', marginBottom:20}}>
-        <div>
-          <div className="kicker" style={{marginBottom:6}}>Investigation report</div>
-          <h1 style={{fontSize:28, margin:0}}>{d.label} <span style={{color:'var(--muted)'}}>#{d.id}</span></h1>
-          <div style={{display:'flex', gap:10, marginTop:10, alignItems:'center', flexWrap:'wrap'}}>
-            <span className={riskBadge(d.risk)}>{d.risk} risk</span>
-            <span className="badge badge-info">{(d.confidence*100).toFixed(0)}% confidence</span>
-            <span className="badge" style={{background:'rgba(255,255,255,0.06)', color:'#cbd5d1'}}>{d.status}</span>
-          </div>
-        </div>
-        <div style={{display:'flex', gap:10}}>
-          <a className="btn btn-sm" href={`https://www.openstreetmap.org/?mlat=${d.lat}&mlon=${d.lon}#map=14/${d.lat}/${d.lon}`} target="_blank" rel="noreferrer"><ExternalLink size={14}/> OpenStreetMap</a>
-          <a className="btn btn-sm" href={`https://www.google.com/maps/search/?api=1&query=${d.lat},${d.lon}`} target="_blank" rel="noreferrer"><ExternalLink size={14}/> Google Maps</a>
+  const [loading, setLoading] = useState(true)
+  const reduced = useReducedMotion()
+
+  useEffect(() => {
+    setLoading(true)
+    api.detection(Number(id)).then(setData).catch((e) => setErr(e.message)).finally(() => setLoading(false))
+  }, [id])
+
+  if (err) {
+    return <Panel className="p-5"><div className="text-[#fecdd3] text-[13px]">{err}</div></Panel>
+  }
+  if (loading || !data) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-32 w-full" />
+        <div className="grid lg:grid-cols-[1.2fr_1fr] gap-4">
+          <Skeleton className="h-[420px]" />
+          <Skeleton className="h-[420px]" />
         </div>
       </div>
+    )
+  }
 
-      <div style={{display:'grid', gridTemplateColumns:'1.2fr 1fr', gap:16}}>
-        <div style={{display:'flex', flexDirection:'column', gap:16}}>
-          <div className="panel" style={{padding:20}}>
-            <div style={{fontWeight:650, marginBottom:14}}>Satellite evidence (real)</div>
-            {obs?.thumbnail ? <img src={obs.thumbnail} alt="Sentinel-2" style={{width:'100%', borderRadius:12, border:'1px solid var(--line)', maxHeight:420, objectFit:'cover'}} /> : <div style={{color:'var(--muted)'}}>No image preview available.</div>}
-            <div style={{display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:10, marginTop:14}}>
-              {[['Source','Sentinel-2 L2A'],['Capture date', obs?.capture_date],['Cloud cover', obs?.cloud_cover!=null? obs.cloud_cover+'%':'—'],['Resolution','10 m']].map(([k,v])=>(
-                <div key={k as string} className="panel-soft" style={{padding:12}}><div style={{fontSize:11, color:'var(--muted)'}}>{k}</div><div style={{fontSize:13, marginTop:4, fontWeight:600}}>{v as any}</div></div>
+  const d = data.detection
+  const obs = data.observation
+
+  return (
+    <div>
+      <Link to="/dashboard" className="btn btn-ghost btn-sm mb-4"><ArrowLeft size={14} /> Back to dashboard</Link>
+
+      <motion.div
+        className="flex flex-wrap items-start justify-between gap-4 mb-5"
+        initial={reduced ? false : { opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={transition(0.38)}
+      >
+        <div>
+          <div className="kicker mb-2">Investigation report · #{d.id}</div>
+          <h1 className="text-[28px] sm:text-[34px] font-semibold m-0">{d.label}</h1>
+          <div className="flex flex-wrap gap-2 mt-3">
+            <Badge level={d.risk}>{d.risk} risk</Badge>
+            <span className="badge badge-info">{(d.confidence * 100).toFixed(1)}% confidence</span>
+            <span className="badge badge-neutral">{d.status}</span>
+          </div>
+        </div>
+        <div className="flex gap-2 flex-wrap">
+          <a className="btn btn-sm" href={`https://www.openstreetmap.org/?mlat=${d.lat}&mlon=${d.lon}#map=14/${d.lat}/${d.lon}`} target="_blank" rel="noreferrer">
+            <ExternalLink size={13} /> OpenStreetMap
+          </a>
+          <a className="btn btn-sm" href={`https://www.google.com/maps/search/?api=1&query=${d.lat},${d.lon}`} target="_blank" rel="noreferrer">
+            <ExternalLink size={13} /> Google Maps
+          </a>
+        </div>
+      </motion.div>
+
+      <div className="grid lg:grid-cols-[1.2fr_1fr] gap-4 items-start">
+        <div className="flex flex-col gap-4">
+          <Panel className="p-5">
+            <div className="font-semibold text-[14px] mb-4 flex items-center gap-2"><ScanEye size={16} className="text-[var(--accent-2)]" /> Satellite evidence</div>
+            {obs?.thumbnail ? (
+              <motion.img
+                src={obs.thumbnail}
+                alt="Real Sentinel-2 scene"
+                className="w-full rounded-xl border border-[var(--line)] max-h-[400px] object-cover"
+                initial={reduced ? false : { opacity: 0, scale: 1.02 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.6, ease: EASE }}
+              />
+            ) : (
+              <EmptyState icon={<ScanEye size={24} />} title="No preview available" description="The observation record is still available below." />
+            )}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-4">
+              {[
+                ['Source', 'Sentinel-2 L2A'],
+                ['Capture date', obs?.capture_date ?? '—'],
+                ['Cloud cover', obs?.cloud_cover != null ? `${obs.cloud_cover}%` : '—'],
+                ['Resolution', '10 m'],
+              ].map(([k, v]) => (
+                <div key={k} className="panel-soft p-3">
+                  <div className="text-[10px] text-[var(--muted)]">{k}</div>
+                  <div className="text-[12px] font-semibold mt-1.5">{v}</div>
+                </div>
               ))}
             </div>
-            {obs?.item_id && <div style={{marginTop:10, fontSize:11, color:'#6f8a81', fontFamily:'var(--mono)'}}>Scene ID: {obs.item_id}</div>}
-          </div>
+            {obs?.item_id && <div className="mono text-[10px] text-[var(--faint)] mt-3">Scene ID: {obs.item_id}</div>}
+          </Panel>
 
-          <div className="panel" style={{padding:20}}>
-            <div style={{fontWeight:650, marginBottom:12}}>Why this was flagged</div>
-            <p style={{margin:0, lineHeight:1.8, color:'#d7e7e1'}}>{d.explanation}</p>
-            <div style={{marginTop:14}} className="panel-soft">
-              <div style={{padding:14}}>
-                <div className="kicker" style={{marginBottom:8}}>Signals (from real image analysis)</div>
-                <div style={{display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:8}}>
-                  {Object.entries(d.signals||{}).map(([k,v])=>(
-                    <div key={k} style={{fontSize:12, padding:'8px 0', borderBottom:'1px solid #1c2a26'}}>
-                      <div style={{color:'var(--muted)', fontSize:11}}>{k}</div>
-                      <div style={{fontFamily:'var(--mono)', marginTop:4}}>{String(v)}</div>
-                    </div>
+          <Panel className="p-5">
+            <div className="font-semibold text-[14px] mb-3">Why this was flagged</div>
+            <p className="m-0 leading-[1.85] text-[#d5e5df] text-[13px]">{d.explanation}</p>
+            <div className="panel-soft mt-4">
+              <div className="p-4">
+                <div className="kicker mb-3">Signals from real image analysis</div>
+                <div className="grid sm:grid-cols-3 gap-x-5 gap-y-2">
+                  {Object.entries(d.signals ?? {}).map(([k, v], i) => (
+                    <motion.div
+                      key={k}
+                      className="border-b border-[var(--line)] py-2"
+                      initial={reduced ? false : { opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={transition(0.28, i * 0.03)}
+                    >
+                      <div className="text-[10px] text-[var(--muted)]">{k}</div>
+                      <div className="mono text-[11px] mt-1">{String(v)}</div>
+                    </motion.div>
                   ))}
                 </div>
               </div>
             </div>
-            <p style={{fontSize:11, color:'#6f8a81', marginTop:14, lineHeight:1.7}}>{data.model_note}</p>
-          </div>
+            <p className="text-[10px] text-[var(--faint)] mt-4 mb-0 leading-relaxed">{data.model_note}</p>
+          </Panel>
         </div>
 
-        <div style={{display:'flex', flexDirection:'column', gap:16}}>
-          <div className="panel" style={{padding:20}}>
-            <div style={{fontWeight:650, marginBottom:14}}>Detection summary</div>
+        <div className="flex flex-col gap-4">
+          <Panel className="p-5">
+            <div className="font-semibold text-[14px] mb-3">Detection summary</div>
             {[
-              ['Location', `${d.lat.toFixed(5)}, ${d.lon.toFixed(5)}`],
-              ['Estimated area', `${d.area_ha} ha (heuristic estimate)`],
-              ['Confidence', `${(d.confidence*100).toFixed(1)}%`],
+              ['Location', `${Number(d.lat).toFixed(5)}, ${Number(d.lon).toFixed(5)}`],
+              ['Estimated area', `${d.area_ha} ha (heuristic)`],
+              ['Confidence', `${(d.confidence * 100).toFixed(1)}%`],
               ['Risk level', d.risk],
               ['Status', d.status],
               ['First seen', fmtDate(d.first_seen)],
               ['Last seen', fmtDate(d.last_seen)],
               ['Model', d.model_version],
-            ].map(([k,v])=>(
-              <div key={k as string} style={{display:'flex', justifyContent:'space-between', gap:16, padding:'10px 0', borderBottom:'1px solid #182320', fontSize:13}}>
-                <span style={{color:'var(--muted)'}}>{k}</span><span style={{textAlign:'right'}}>{v as any}</span>
-              </div>
+            ].map(([k, v], i) => (
+              <motion.div
+                key={k}
+                className="flex justify-between gap-4 py-2.5 border-b border-[var(--line)] text-[12.5px] last:border-0"
+                initial={reduced ? false : { opacity: 0, x: 8 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={transition(0.26, i * 0.03)}
+              >
+                <span className="text-[var(--muted)]">{k}</span>
+                <span className="text-right mono text-[11.5px]">{v}</span>
+              </motion.div>
             ))}
-          </div>
+          </Panel>
 
-          <div className="panel" style={{padding:20}}>
-            <div style={{fontWeight:650, marginBottom:12}}>Recommended actions</div>
-            <ul style={{margin:0, paddingLeft:18, color:'#d7e7e1', lineHeight:1.9, fontSize:14}}>
-              <li>Field verification by municipal/environment team.</li>
-              <li>Compare with historical imagery in Change Lab.</li>
-              <li>Check proximity to water bodies/settlements (OSM links above).</li>
-              <li>If confirmed, document with geo-tagged photos via Community report.</li>
+          <Panel className="p-5">
+            <div className="font-semibold text-[14px] mb-3 flex items-center gap-2"><FileText size={15} className="text-[var(--accent-2)]" /> Recommended actions</div>
+            <ul className="m-0 pl-[18px] text-[#d5e5df] leading-[1.9] text-[12.5px]">
+              <li>Field verification by municipal / environment team.</li>
+              <li>Compare with historical imagery in the Change Lab.</li>
+              <li>Check proximity to water bodies and settlements using OSM links.</li>
+              <li>If confirmed, document with geo-tagged photos via a Community report.</li>
             </ul>
-          </div>
+          </Panel>
 
-          <div className="panel" style={{padding:20}}>
-            <div style={{fontWeight:650, marginBottom:12}}>History for this zone</div>
-            {(data.history||[]).length===0 ? <div style={{color:'var(--muted)', fontSize:13}}>No prior detections in this zone.</div> :
-            <div style={{display:'flex', flexDirection:'column', gap:8}}>
-              {data.history.map((h:any)=>(
-                <Link key={h.id} to={`/investigation/${h.id}`} style={{padding:'10px 12px', background:'#101816', border:'1px solid #1c2a26', borderRadius:10, textDecoration:'none', color:'inherit', display:'flex', justifyContent:'space-between', fontSize:13}}>
-                  <span>#{h.id} · {fmtDate(h.last_seen)}</span>
-                  <span style={{color:'var(--muted)'}}>{h.area_ha} ha · {(h.confidence*100).toFixed(0)}%</span>
-                </Link>
-              ))}
-            </div>}
-          </div>
+          <Panel className="p-5">
+            <div className="font-semibold text-[14px] mb-3 flex items-center gap-2"><Clock size={15} className="text-[var(--accent-2)]" /> Zone history</div>
+            {(data.history ?? []).length === 0 ? (
+              <div className="text-[12px] text-[var(--muted)]">No prior detections in this zone.</div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {data.history.map((h: any, i: number) => (
+                  <motion.div key={h.id} initial={reduced ? false : { opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} transition={transition(0.26, i * 0.04)}>
+                    <Link to={`/investigation/${h.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[rgba(255,255,255,.02)] px-3 py-2.5 no-underline text-[12px] text-[inherit] hover:border-[rgba(94,234,212,.3)]">
+                      <span className="flex items-center gap-2"><MapPin size={12} className="text-[var(--accent-2)]" /> #{h.id} · {fmtDate(h.last_seen)}</span>
+                      <span className="mono text-[10.5px] text-[var(--muted)]">{h.area_ha} ha · {(h.confidence * 100).toFixed(0)}%</span>
+                    </Link>
+                  </motion.div>
+                ))}
+              </div>
+            )}
+          </Panel>
         </div>
       </div>
+
+      <AnimatePresence>{/* reserved for future report actions */}</AnimatePresence>
     </div>
   )
 }
