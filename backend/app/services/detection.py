@@ -1,4 +1,4 @@
-﻿"""Transparent baseline detection pipeline.
+"""Transparent baseline detection pipeline.
 
 IMPORTANT: This is NOT a trained landfill segmentation model.
 It analyzes REAL Sentinel-2 imagery pixels (the scene visual/thumbnail asset fetched

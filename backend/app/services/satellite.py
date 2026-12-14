@@ -1,4 +1,4 @@
-﻿from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any
 import httpx
 from datetime import datetime, timedelta
 from ..config import settings

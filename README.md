@@ -1,4 +1,4 @@
-﻿# EcoEye 🌍
+# EcoEye 🌍
 
 **EcoEye** is an AI-powered satellite environmental intelligence platform that screens **real Sentinel-2 (Copernicus/ESA)** imagery to flag *potential* landfill / illegal dumping sites, compare change over time, and generate evidence-based alerts on an interactive map.
 

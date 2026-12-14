@@ -1,4 +1,4 @@
-﻿import asyncio, pytest
+import asyncio, pytest
 from httpx import AsyncClient, ASGITransport
 from app.main import app
 from app.db import init_db
