@@ -9,11 +9,31 @@ import ScanOverlay from '../components/ScanOverlay'
 import { EASE, transition } from '../lib/motion'
 import type { LatLngExpression } from 'leaflet'
 
+const INDIA_CENTER: [number, number] = [22.5937, 78.9629]
+const INDIA_BOUNDS: [[number, number], [number, number]] = [
+  [6.0, 68.0],
+  [37.5, 97.5],
+]
+
 function FlyTo({ center }: { center: [number, number] | null }) {
   const map = useMap()
   useEffect(() => {
-    if (center) map.flyTo(center as LatLngExpression, 11, { duration: 1.3 })
+    if (center) map.flyTo(center as LatLngExpression, 11, { duration: 1.2 })
   }, [center, map])
+  return null
+}
+
+function MapReady() {
+  const map = useMap()
+  useEffect(() => {
+    const fix = () => map.invalidateSize()
+    const t = window.setTimeout(fix, 120)
+    window.addEventListener('resize', fix)
+    return () => {
+      window.clearTimeout(t)
+      window.removeEventListener('resize', fix)
+    }
+  }, [map])
   return null
 }
 
@@ -161,11 +181,14 @@ export default function MapPage() {
   return (
     <div>
       <SectionHeader
-        kicker="Satellite explorer"
-        title="Interactive Satellite Map"
-        description="Real Sentinel-2 observations and screening results. Markers indicate potential sites requiring verification — never confirmed landfills."
+        kicker="Satellite explorer · India focus"
+        title="India Satellite Map"
+        description="India-first screening view. Real Sentinel-2 observations and potential dumping-site markers are shown for verification — never confirmed landfills."
         action={
           <div className="flex items-center gap-2">
+            <button className="btn btn-sm" onClick={() => setCenter(INDIA_CENTER)} title="Reset to India view">
+              <MapPin size={14} /> India view
+            </button>
             <button className="btn btn-sm" onClick={cycleLayer} title="Switch basemap">
               <Layers3 size={14} /> {LAYERS[layer].label}
             </button>
@@ -223,15 +246,25 @@ export default function MapPage() {
 
       <div className="grid xl:grid-cols-[minmax(0,1fr)_360px] gap-4 items-start">
         <div className="min-w-0">
-          <div className="relative map-wrap h-[620px]">
-            <MapContainer center={[22.5, 78.9]} zoom={5} style={{ height: '100%', width: '100%' }} scrollWheelZoom>
+          <div className="relative map-wrap h-[560px] md:h-[620px]">
+            <MapContainer
+              center={INDIA_CENTER}
+              zoom={5}
+              minZoom={4}
+              maxZoom={18}
+              maxBounds={INDIA_BOUNDS}
+              maxBoundsViscosity={0.8}
+              style={{ height: '100%', width: '100%' }}
+              scrollWheelZoom
+            >
               <TileLayer
                 key={layer}
                 url={LAYERS[layer].url}
                 attribution={LAYERS[layer].attribution}
-                opacity={layer === 'imagery' ? 0.82 : 1}
+                opacity={layer === 'imagery' ? 0.9 : 1}
               />
               <TileErrorHandler key={`err-${layer}`} onFail={handleTileFail} />
+              <MapReady />
               <FlyTo center={center} />
 
               {selected && (
