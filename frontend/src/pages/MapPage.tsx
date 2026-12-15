@@ -21,8 +21,8 @@ type LayerKey = 'dark' | 'imagery' | 'streets'
 
 const LAYERS: Record<LayerKey, { url: string; attribution: string; label: string }> = {
   dark: {
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ',
     label: 'Dark',
   },
   imagery: {
@@ -146,7 +146,7 @@ export default function MapPage() {
   const handleTileFail = () => {
     setLayer((current) => {
       if (current === 'dark') {
-        setTileWarning('Dark basemap tiles could not be loaded (network blocked). Switched to Street map.')
+        setTileWarning('Dark basemap tiles could not be loaded. Switched to Street map.')
         return 'streets'
       }
       if (current === 'streets') {
