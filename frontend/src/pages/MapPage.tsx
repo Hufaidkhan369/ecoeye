@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { CircleMarker, Circle, MapContainer, Popup, TileLayer, useMap } from 'react-leaflet'
+import { CircleMarker, Circle, MapContainer, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet'
 import { Link } from 'react-router-dom'
 import { Search, LocateFixed, Layers3, X, MapPin, ScanEye, Radar } from 'lucide-react'
 import { api, fmtDate, riskBadge, riskColor } from '../api'
@@ -17,15 +17,35 @@ function FlyTo({ center }: { center: [number, number] | null }) {
   return null
 }
 
-const LAYERS = {
+type LayerKey = 'dark' | 'imagery' | 'streets'
+
+const LAYERS: Record<LayerKey, { url: string; attribution: string; label: string }> = {
   dark: {
     url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
+    attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+    label: 'Dark',
   },
   imagery: {
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    attribution: 'Tiles &copy; Esri',
+    attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics',
+    label: 'Imagery',
   },
+  streets: {
+    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; OpenStreetMap contributors',
+    label: 'Streets',
+  },
+}
+
+function TileErrorHandler({ onFail }: { onFail: () => void }) {
+  const fails = useRef(0)
+  useMapEvents({
+    tileerror() {
+      fails.current += 1
+      if (fails.current >= 3) onFail()
+    },
+  })
+  return null
 }
 
 export default function MapPage() {
@@ -37,13 +57,14 @@ export default function MapPage() {
   const [center, setCenter] = useState<[number, number] | null>(null)
   const [risk, setRisk] = useState('All')
   const [showKnown, setShowKnown] = useState(true)
-  const [layer, setLayer] = useState<keyof typeof LAYERS>('dark')
+  const [layer, setLayer] = useState<LayerKey>('dark')
   const [selected, setSelected] = useState<any>(null)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
   const [scanOpen, setScanOpen] = useState(false)
   const [scanRunning, setScanRunning] = useState(false)
   const [scanError, setScanError] = useState('')
+  const [tileWarning, setTileWarning] = useState('')
   const reduced = useReducedMotion()
 
   const load = async () => {
@@ -117,6 +138,26 @@ export default function MapPage() {
     setCenter([Number(d.lat), Number(d.lon)])
   }
 
+  const cycleLayer = () => {
+    setTileWarning('')
+    setLayer((l) => (l === 'dark' ? 'imagery' : l === 'imagery' ? 'streets' : 'dark'))
+  }
+
+  const handleTileFail = () => {
+    setLayer((current) => {
+      if (current === 'dark') {
+        setTileWarning('Dark basemap tiles could not be loaded (network blocked). Switched to Street map.')
+        return 'streets'
+      }
+      if (current === 'streets') {
+        setTileWarning('Street map tiles could not be loaded. Switched to satellite imagery.')
+        return 'imagery'
+      }
+      setTileWarning('Satellite imagery tiles could not be loaded. Check your network connection.')
+      return current
+    })
+  }
+
   return (
     <div>
       <SectionHeader
@@ -125,12 +166,8 @@ export default function MapPage() {
         description="Real Sentinel-2 observations and screening results. Markers indicate potential sites requiring verification — never confirmed landfills."
         action={
           <div className="flex items-center gap-2">
-            <button
-              className="btn btn-sm"
-              onClick={() => setLayer((l) => (l === 'dark' ? 'imagery' : 'dark'))}
-              title="Switch basemap"
-            >
-              <Layers3 size={14} /> {layer === 'dark' ? ' Imagery' : ' Dark map'}
+            <button className="btn btn-sm" onClick={cycleLayer} title="Switch basemap">
+              <Layers3 size={14} /> {LAYERS[layer].label}
             </button>
             <button className="btn btn-primary btn-sm" onClick={analyzeHere} disabled={!center || scanRunning}>
               <LocateFixed size={14} /> Analyze location
@@ -192,8 +229,9 @@ export default function MapPage() {
                 key={layer}
                 url={LAYERS[layer].url}
                 attribution={LAYERS[layer].attribution}
-                opacity={layer === 'imagery' ? 0.72 : 1}
+                opacity={layer === 'imagery' ? 0.82 : 1}
               />
+              <TileErrorHandler key={`err-${layer}`} onFail={handleTileFail} />
               <FlyTo center={center} />
 
               {selected && (
@@ -287,6 +325,16 @@ export default function MapPage() {
                   </div>
                 </motion.div>
               )}
+              {tileWarning && (
+                <motion.div
+                  className="absolute top-3 left-3 right-3 z-[500] rounded-xl border border-[rgba(251,191,36,.3)] bg-[rgba(251,191,36,.08)] px-3 py-2 text-[11px] text-[#fde68a] backdrop-blur-md"
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                >
+                  {tileWarning}
+                </motion.div>
+              )}
             </AnimatePresence>
 
             <div className="absolute left-3 bottom-8 z-[500] flex flex-wrap gap-2.5 rounded-xl border border-[var(--line)] bg-[rgba(6,11,15,.8)] px-3 py-2 backdrop-blur-md">
@@ -304,7 +352,7 @@ export default function MapPage() {
             </div>
           </div>
           <div className="text-[10px] text-[var(--faint)] mt-2.5 leading-relaxed">
-            Basemap: © OpenStreetMap, © CARTO, © Esri. Detection boundaries are screening estimates drawn from analysis results — not surveyed perimeters.
+            Basemap: © OpenStreetMap contributors, © CARTO, © Esri (World Imagery). Detection boundaries are screening estimates drawn from analysis results — not surveyed perimeters.
           </div>
         </div>
 
