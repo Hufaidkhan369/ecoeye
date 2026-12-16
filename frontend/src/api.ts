@@ -9,7 +9,11 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     let msg = `Request failed (${res.status})`
     try {
       const j = await res.json()
-      msg = j.detail || j.message || msg
+      const d = j.detail ?? j.message ?? msg
+      if (typeof d === 'string') msg = d
+      else if (Array.isArray(d)) msg = d.map((x:any)=>x?.msg || x?.message || JSON.stringify(x)).join('; ')
+      else if (d && typeof d === 'object') msg = (d.msg || d.message || JSON.stringify(d))
+      else msg = String(d)
     } catch {
       /* no structured error */
     }
