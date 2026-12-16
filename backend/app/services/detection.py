@@ -190,6 +190,7 @@ def _scene_features(scene_stats: Dict[str, Any]) -> Dict[str, float]:
         "scene_medium_proba_clouds_pct": round(med, 4),
         "scene_thin_cirrus_pct": round(cirrus, 4),
         "scene_snow_ice_pct": round(snow, 4),
+        "scene_dark_features_pct": round(float(scene_stats.get("dark_features_pct") or 0.0), 4),
         "scene_nodata_pct": round(nodata, 4),
         "scene_sun_elevation": round(sun_el, 4),
         "scene_bare_proxy": round(scene_bare_proxy, 4),
@@ -276,8 +277,14 @@ async def score_site(lat: float, lon: float, cloud_cover: float = 20.0, known: b
         parts.append(f"cloud cover {cloud_cover}% reduces confidence")
     parts.append("screening estimate only; NOT legal confirmation of illegal dumping; field/authority verification required")
 
+    prediction = None
+    if ai_prob is not None:
+        prediction = "Likely illegal dumping (screening)" if ai_prob >= 0.6 else ("Possible dumping risk (screening)" if ai_prob >= 0.4 else "Unlikely dumping (screening)")
+
     return {
         "confidence": round(confidence, 3),
+        "ai_dump_probability": round(ai_prob, 4) if ai_prob is not None else None,
+        "prediction": prediction,
         "risk": risk,
         "area_ha": area_ha,
         "signals": signals,
