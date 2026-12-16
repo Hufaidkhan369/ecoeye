@@ -68,6 +68,8 @@ async def analyze_location(payload: dict, db: AsyncSession = Depends(get_db)):
         )
 
     await db.commit(); await db.refresh(det); await db.refresh(obs)
+    ai = (det.signals or {}).get("ai_dump_probability")
+    pred = "Likely illegal dumping (screening)" if ((ai is not None and float(ai) >= 0.5) or (ai is None and (det.confidence or 0) >= 0.5)) else "Unlikely illegal dumping (screening)"
     return {
         "zone": {"id": zone.id, "name": zone.name, "lat": zone.lat, "lon": zone.lon, "country": zone.country, "region": zone.region},
         "observation": {
@@ -77,7 +79,8 @@ async def analyze_location(payload: dict, db: AsyncSession = Depends(get_db)):
         },
         "detection": {
             "id": det.id, "label": det.label, "lat": det.lat, "lon": det.lon, "area_ha": det.area_ha,
-            "confidence": det.confidence, "risk": det.risk, "model_version": det.model_version,
+            "confidence": det.confidence, "ai_dump_probability": ai, "prediction": pred,
+            "risk": det.risk, "model_version": det.model_version,
             "signals": det.signals, "explanation": det.explanation, "status": det.status,
         },
         "model_note": MODEL_NOTE,

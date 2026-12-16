@@ -8,7 +8,7 @@ from ..services.satellite import KNOWN_SITES, latest_observation, compare_observ
 from ..services.detection import score_site, change_between, MODEL_VERSION, MODEL_NOTE
 from ..services.alerts import maybe_create_alert, severity_for
 from datetime import datetime, timedelta
-import asyncio
+import asyncio, json, os
 
 router = APIRouter(prefix="/api", tags=["api"])
 
@@ -25,9 +25,13 @@ def obs_to_dict(o: Observation):
             "assets": o.assets, "thumbnail": o.thumbnail, "tile_url": o.tile_url, "status": o.status}
 
 def det_to_dict(d: Detection, zone_name=None):
+    signals = d.signals or {}
+    ai = signals.get("ai_dump_probability")
+    pred = "Likely illegal dumping (screening)" if ((ai is not None and float(ai) >= 0.5) or (ai is None and (d.confidence or 0) >= 0.5)) else "Unlikely illegal dumping (screening)"
     return {"id": d.id, "observation_id": d.observation_id, "zone_id": d.zone_id, "zone_name": zone_name,
             "label": d.label, "lat": d.lat, "lon": d.lon, "area_ha": d.area_ha, "confidence": d.confidence,
-            "risk": d.risk, "model_version": d.model_version, "signals": d.signals, "explanation": d.explanation,
+            "ai_dump_probability": ai, "prediction": pred,
+            "risk": d.risk, "model_version": d.model_version, "signals": signals, "explanation": d.explanation,
             "status": d.status, "first_seen": d.first_seen, "last_seen": d.last_seen,
             "created_at": d.created_at.isoformat() if d.created_at else None}
 
@@ -41,6 +45,18 @@ def alert_to_dict(a: Alert):
 @router.get("/health")
 async def health():
     return {"ok": True, "service": "EcoEye", "model_version": MODEL_VERSION}
+
+@router.get("/model")
+async def model_info():
+    path = os.path.join(os.path.dirname(__file__), "..", "services", "model_weights.json")
+    info = {"model_version": MODEL_VERSION, "model_note": MODEL_NOTE}
+    try:
+        with open(os.path.abspath(path), "r", encoding="utf-8") as f:
+            info = json.load(f)
+    except Exception:
+        pass
+    info["runtime_note"] = MODEL_NOTE
+    return {"model": info}
 
 @router.get("/known-sites")
 async def known_sites():

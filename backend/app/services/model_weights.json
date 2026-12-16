@@ -1,0 +1,63 @@
+{
+  "model_name": "EcoEye Illegal Dumping Risk Model",
+  "model_version": "ecoeye-illegal-dump-ml-v1",
+  "model_type": "logistic_regression_screening",
+  "trained_on": "real_sentinel2_feature_samples",
+  "training_samples": 11,
+  "positive_class": "known_waste_landfill_reference_site",
+  "negative_class": "non_dump_reference_site",
+  "feature_keys": [
+    "spectral_waste_score",
+    "greenness",
+    "ndvi_proxy",
+    "brownness",
+    "grayness",
+    "brightness",
+    "texture",
+    "dark_fraction",
+    "bright_fraction",
+    "cloud_cover_pct"
+  ],
+  "scaler_mean": [
+    0.298991,
+    0.035118,
+    0.018509,
+    0.016755,
+    0.957127,
+    0.348018,
+    0.139264,
+    0.273427,
+    0.066527,
+    13.399581
+  ],
+  "scaler_std": [
+    0.136318,
+    0.017904,
+    0.056283,
+    0.036465,
+    0.014802,
+    0.102054,
+    0.10363,
+    0.118326,
+    0.14199,
+    18.036717
+  ],
+  "weights": [
+    -0.142897,
+    0.56627,
+    -0.187296,
+    0.256882,
+    -0.065778,
+    -0.164404,
+    -0.262866,
+    -0.271502,
+    -0.153579,
+    -0.813916
+  ],
+  "bias": -0.526061,
+  "metrics": {
+    "train_accuracy": 0.818,
+    "notes": "Small curated sample; screening model, not legal/field truth."
+  },
+  "disclaimer": "Screening model trained on a small curated set of real Sentinel-2-derived feature vectors. It estimates waste-dumping likelihood, NOT legal illegality. False positives/negatives are possible. Field verification required."
+}

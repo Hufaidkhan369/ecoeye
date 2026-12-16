@@ -402,6 +402,7 @@ export default function MapPage() {
                         <span className="badge badge-info">{(d.confidence * 100).toFixed(0)}% conf.</span>
                       </div>
                       <div className="text-[12px] mb-1">Est. area: <b>{d.area_ha} ha</b></div>
+                      <div className="text-[12px] mb-1">AI dump probability: <b>{d.ai_dump_probability != null ? `${(Number(d.ai_dump_probability)*100).toFixed(0)}%` : 'n/a'}</b></div>
                       <div className="text-[12px] mb-2">Last seen: {fmtDate(d.last_seen)}</div>
                       <Link to={`/investigation/${d.id}`} className="no-underline text-[var(--accent-2)]">Open investigation →</Link>
                     </div>
@@ -511,6 +512,8 @@ export default function MapPage() {
                     <span className="badge badge-neutral">{selected.status || 'requires_verification'}</span>
                   </div>
                   <div className="space-y-2 text-[12.5px]">
+                    <Row k="Prediction" v={selected.ai_dump_probability != null ? (Number(selected.ai_dump_probability) >= 0.5 ? 'Likely illegal dumping (screening)' : 'Unlikely illegal dumping (screening)') : 'Screening result'} />
+                    <Row k="AI dump probability" v={selected.ai_dump_probability != null ? `${(Number(selected.ai_dump_probability)*100).toFixed(1)}%` : 'n/a'} />
                     <Row k="Coordinates" v={`${Number(selected.lat).toFixed(5)}, ${Number(selected.lon).toFixed(5)}`} />
                     <Row k="Est. area" v={`${selected.area_ha} ha`} />
                     <Row k="Last seen" v={fmtDate(selected.last_seen)} />
@@ -581,7 +584,7 @@ export default function MapPage() {
           </Panel>
 
           <div className="flex items-center gap-2 text-[10.5px] text-[var(--faint)] px-1">
-            <Radar size={13} className="text-[var(--accent)]" /> Real observations · screening results only
+            <Radar size={13} className="text-[var(--accent)]" /> AI screening on real Sentinel-2 ? predicts dumping likelihood (not legal proof)
           </div>
         </div>
       </div>

@@ -1,185 +1,166 @@
-import { useEffect, useState } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, ExternalLink, FileText, ScanEye, MapPin, Clock } from 'lucide-react'
-import { api, fmtDate } from '../api'
-import { Badge, EmptyState, Panel, Skeleton } from '../components/UI'
-import { EASE, transition } from '../lib/motion'
+﻿import { useEffect, useState } from 'react'
+import { useParams, Link } from 'react-router-dom'
+import { motion } from 'framer-motion'
+import { ArrowLeft, CalendarClock, Cpu, ShieldCheck, Crosshair } from 'lucide-react'
+import { api, fmtDate, riskColor } from '../api'
+import { Badge, Panel, SectionHeader, Skeleton } from '../components/UI'
+import { stagger, fadeUp, transition } from '../lib/motion'
 
 export default function Investigation() {
   const { id } = useParams()
   const [data, setData] = useState<any>(null)
-  const [err, setErr] = useState('')
   const [loading, setLoading] = useState(true)
-  const reduced = useReducedMotion()
+  const [err, setErr] = useState('')
 
   useEffect(() => {
-    setLoading(true)
-    api.detection(Number(id)).then(setData).catch((e) => setErr(e.message)).finally(() => setLoading(false))
+    ;(async () => {
+      try { setData(await api.detection(Number(id))) }
+      catch (e: any) { setErr(e.message) }
+      finally { setLoading(false) }
+    })()
   }, [id])
 
-  if (err) {
-    return <Panel className="p-5"><div className="text-[#fecdd3] text-[13px]">{err}</div></Panel>
-  }
-  if (loading || !data) {
-    return (
-      <div className="space-y-4">
-        <Skeleton className="h-32 w-full" />
-        <div className="grid lg:grid-cols-[1.2fr_1fr] gap-4">
-          <Skeleton className="h-[420px]" />
-          <Skeleton className="h-[420px]" />
-        </div>
-      </div>
-    )
-  }
+  if (loading) return <div className="space-y-4"><Skeleton className="h-10 w-64" /><Skeleton className="h-72 w-full" /></div>
+  if (err || !data) return <Panel className="p-8 text-[var(--danger)]">Could not load investigation: {err || 'not found'}</Panel>
 
   const d = data.detection
   const obs = data.observation
+  const prob = d?.signals?.ai_dump_probability
+  const pred = typeof prob === 'number' ? (prob >= 0.5 ? 'Likely illegal dumping (screening)' : 'Unlikely illegal dumping (screening)') : 'Screening result'
 
   return (
     <div>
-      <Link to="/dashboard" className="btn btn-ghost btn-sm mb-4"><ArrowLeft size={14} /> Back to dashboard</Link>
+      <SectionHeader
+        kicker="Investigation dossier"
+        title={`Detection #${d.id}`}
+        description={`${d.label} - ${d.lat.toFixed(4)}, ${d.lon.toFixed(4)}. Screening output only; field verification required before any enforcement claim.`}
+        action={<Link to="/map" className="btn btn-sm"><ArrowLeft size={14} /> Back to map</Link>}
+      />
 
-      <motion.div
-        className="flex flex-wrap items-start justify-between gap-4 mb-5"
-        initial={reduced ? false : { opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={transition(0.38)}
-      >
-        <div>
-          <div className="kicker mb-2">Investigation report · #{d.id}</div>
-          <h1 className="text-[28px] sm:text-[34px] font-semibold m-0">{d.label}</h1>
-          <div className="flex flex-wrap gap-2 mt-3">
-            <Badge level={d.risk}>{d.risk} risk</Badge>
-            <span className="badge badge-info">{(d.confidence * 100).toFixed(1)}% confidence</span>
-            <span className="badge badge-neutral">{d.status}</span>
-          </div>
-        </div>
-        <div className="flex gap-2 flex-wrap">
-          <a className="btn btn-sm" href={`https://www.openstreetmap.org/?mlat=${d.lat}&mlon=${d.lon}#map=14/${d.lat}/${d.lon}`} target="_blank" rel="noreferrer">
-            <ExternalLink size={13} /> OpenStreetMap
-          </a>
-          <a className="btn btn-sm" href={`https://www.google.com/maps/search/?api=1&query=${d.lat},${d.lon}`} target="_blank" rel="noreferrer">
-            <ExternalLink size={13} /> Google Maps
-          </a>
-        </div>
+      <motion.div className="grid md:grid-cols-2 xl:grid-cols-4 gap-3" variants={stagger()} initial="initial" animate="animate">
+        {[
+          { icon: <ShieldCheck size={16} />, label: 'Risk / confidence', value: `${d.risk} - ${(d.confidence * 100).toFixed(1)}%` },
+          { icon: <Cpu size={16} />, label: 'AI illegal-dumping probability', value: typeof prob === 'number' ? `${(prob * 100).toFixed(1)}%` : 'n/a' },
+          { icon: <Crosshair size={16} />, label: 'Estimated area', value: `${d.area_ha} ha` },
+          { icon: <CalendarClock size={16} />, label: 'Last observed', value: fmtDate(d.last_seen) },
+        ].map((c) => (
+          <motion.div key={c.label} variants={fadeUp}>
+            <Panel className="p-4">
+              <div className="flex items-center gap-2 text-[var(--muted)] text-[11px] mb-2"><span className="text-[var(--accent)]">{c.icon}</span>{c.label}</div>
+              <div className="font-display text-[22px] font-bold">{c.value}</div>
+            </Panel>
+          </motion.div>
+        ))}
       </motion.div>
 
-      <div className="grid lg:grid-cols-[1.2fr_1fr] gap-4 items-start">
+      <div className="grid xl:grid-cols-[1.1fr_.9fr] gap-4 mt-5 items-start">
+        <Panel className="p-5">
+          <div className="flex items-center justify-between gap-3 mb-4">
+            <div className="font-semibold">Satellite observation</div>
+            <div className="flex items-center gap-2">
+              <Badge level={d.risk} />
+              <span className={`badge ${typeof prob === 'number' && prob >= 0.5 ? 'badge-high' : 'badge-low'}`}>{pred}</span>
+            </div>
+          </div>
+          {obs?.thumbnail ? (
+            <motion.img
+              src={obs.thumbnail}
+              alt="Sentinel-2 observation"
+              className="w-full max-h-[420px] object-cover rounded-xl border border-[var(--line)]"
+              initial={{ opacity: 0, scale: 1.02 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={transition(0.45)}
+            />
+          ) : (
+            <div className="h-[260px] rounded-xl border border-[var(--line)] bg-[rgba(255,255,255,.02)] flex items-center justify-center text-[var(--muted)]">No scene preview available</div>
+          )}
+          {obs?.item_id && <div className="mono text-[10px] text-[var(--faint)] mt-3">Scene ID: {obs.item_id}</div>}
+          <div className="mt-5">
+            <div className="kicker mb-2">Model explanation</div>
+            <p className="m-0 leading-[1.85] text-[#d5e5df] text-[13px]">{d.explanation}</p>
+          </div>
+          <div className="mt-5">
+            <div className="kicker mb-3">Signals / AI features</div>
+            <div className="grid sm:grid-cols-2 gap-2">
+              {Object.entries(d.signals ?? {}).map(([k, v], i) => (
+                <motion.div
+                  key={k}
+                  className="flex justify-between gap-3 rounded-lg border border-[var(--line)] bg-[rgba(255,255,255,.02)] px-3 py-2"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={transition(0.25, i * 0.02)}
+                >
+                  <span className="text-[11px] text-[var(--muted)]">{k}</span>
+                  <span className="mono text-[11px]">{typeof v === 'number' ? v.toFixed(4) : String(v)}</span>
+                </motion.div>
+              ))}
+            </div>
+            <p className="text-[10px] text-[var(--faint)] mt-4 mb-0 leading-relaxed">{data.model_note}</p>
+          </div>
+        </Panel>
+
         <div className="flex flex-col gap-4">
           <Panel className="p-5">
-            <div className="font-semibold text-[14px] mb-4 flex items-center gap-2"><ScanEye size={16} className="text-[var(--accent-2)]" /> Satellite evidence</div>
-            {obs?.thumbnail ? (
-              <motion.img
-                src={obs.thumbnail}
-                alt="Real Sentinel-2 scene"
-                className="w-full rounded-xl border border-[var(--line)] max-h-[400px] object-cover"
-                initial={reduced ? false : { opacity: 0, scale: 1.02 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.6, ease: EASE }}
-              />
-            ) : (
-              <EmptyState icon={<ScanEye size={24} />} title="No preview available" description="The observation record is still available below." />
-            )}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-4">
+            <div className="kicker mb-3">Detection record</div>
+            <div className="space-y-2 text-[12.5px]">
               {[
-                ['Source', 'Sentinel-2 L2A'],
-                ['Capture date', obs?.capture_date ?? '—'],
-                ['Cloud cover', obs?.cloud_cover != null ? `${obs.cloud_cover}%` : '—'],
-                ['Resolution', '10 m'],
+                ['Prediction', pred],
+                ['AI probability', typeof prob === 'number' ? `${(prob * 100).toFixed(1)}%` : 'n/a'],
+                ['Confidence', `${(d.confidence * 100).toFixed(1)}%`],
+                ['Risk', d.risk],
+                ['Status', d.status],
+                ['Area (est.)', `${d.area_ha} ha`],
+                ['Coordinates', `${d.lat.toFixed(5)}, ${d.lon.toFixed(5)}`],
+                ['Model', d.model_version],
+                ['First seen', fmtDate(d.first_seen)],
+                ['Last seen', fmtDate(d.last_seen)],
               ].map(([k, v]) => (
-                <div key={k} className="panel-soft p-3">
-                  <div className="text-[10px] text-[var(--muted)]">{k}</div>
-                  <div className="text-[12px] font-semibold mt-1.5">{v}</div>
+                <div key={k} className="flex justify-between gap-4 border-b border-[var(--line)] pb-2">
+                  <span className="text-[var(--muted)]">{k}</span>
+                  <span className="text-right">{v}</span>
                 </div>
               ))}
             </div>
-            {obs?.item_id && <div className="mono text-[10px] text-[var(--faint)] mt-3">Scene ID: {obs.item_id}</div>}
+            <p className="text-[10px] text-[#fbbf24]/80 mt-4 mb-0 leading-relaxed">This is an AI screening prediction from satellite signals. It is not proof of illegal dumping. Verify on-site and with local authorities.</p>
           </Panel>
 
           <Panel className="p-5">
-            <div className="font-semibold text-[14px] mb-3">Why this was flagged</div>
-            <p className="m-0 leading-[1.85] text-[#d5e5df] text-[13px]">{d.explanation}</p>
-            <div className="panel-soft mt-4">
-              <div className="p-4">
-                <div className="kicker mb-3">Signals from real image analysis</div>
-                <div className="grid sm:grid-cols-3 gap-x-5 gap-y-2">
-                  {Object.entries(d.signals ?? {}).map(([k, v], i) => (
-                    <motion.div
-                      key={k}
-                      className="border-b border-[var(--line)] py-2"
-                      initial={reduced ? false : { opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={transition(0.28, i * 0.03)}
-                    >
-                      <div className="text-[10px] text-[var(--muted)]">{k}</div>
-                      <div className="mono text-[11px] mt-1">{String(v)}</div>
-                    </motion.div>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <p className="text-[10px] text-[var(--faint)] mt-4 mb-0 leading-relaxed">{data.model_note}</p>
-          </Panel>
-        </div>
-
-        <div className="flex flex-col gap-4">
-          <Panel className="p-5">
-            <div className="font-semibold text-[14px] mb-3">Detection summary</div>
-            {[
-              ['Location', `${Number(d.lat).toFixed(5)}, ${Number(d.lon).toFixed(5)}`],
-              ['Estimated area', `${d.area_ha} ha (heuristic)`],
-              ['Confidence', `${(d.confidence * 100).toFixed(1)}%`],
-              ['Risk level', d.risk],
-              ['Status', d.status],
-              ['First seen', fmtDate(d.first_seen)],
-              ['Last seen', fmtDate(d.last_seen)],
-              ['Model', d.model_version],
-            ].map(([k, v], i) => (
-              <motion.div
-                key={k}
-                className="flex justify-between gap-4 py-2.5 border-b border-[var(--line)] text-[12.5px] last:border-0"
-                initial={reduced ? false : { opacity: 0, x: 8 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={transition(0.26, i * 0.03)}
-              >
-                <span className="text-[var(--muted)]">{k}</span>
-                <span className="text-right mono text-[11.5px]">{v}</span>
-              </motion.div>
-            ))}
-          </Panel>
-
-          <Panel className="p-5">
-            <div className="font-semibold text-[14px] mb-3 flex items-center gap-2"><FileText size={15} className="text-[var(--accent-2)]" /> Recommended actions</div>
-            <ul className="m-0 pl-[18px] text-[#d5e5df] leading-[1.9] text-[12.5px]">
-              <li>Field verification by municipal / environment team.</li>
-              <li>Compare with historical imagery in the Change Lab.</li>
-              <li>Check proximity to water bodies and settlements using OSM links.</li>
-              <li>If confirmed, document with geo-tagged photos via a Community report.</li>
-            </ul>
-          </Panel>
-
-          <Panel className="p-5">
-            <div className="font-semibold text-[14px] mb-3 flex items-center gap-2"><Clock size={15} className="text-[var(--accent-2)]" /> Zone history</div>
-            {(data.history ?? []).length === 0 ? (
-              <div className="text-[12px] text-[var(--muted)]">No prior detections in this zone.</div>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {data.history.map((h: any, i: number) => (
-                  <motion.div key={h.id} initial={reduced ? false : { opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} transition={transition(0.26, i * 0.04)}>
-                    <Link to={`/investigation/${h.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[rgba(255,255,255,.02)] px-3 py-2.5 no-underline text-[12px] text-[inherit] hover:border-[rgba(94,234,212,.3)]">
-                      <span className="flex items-center gap-2"><MapPin size={12} className="text-[var(--accent-2)]" /> #{h.id} · {fmtDate(h.last_seen)}</span>
-                      <span className="mono text-[10.5px] text-[var(--muted)]">{h.area_ha} ha · {(h.confidence * 100).toFixed(0)}%</span>
-                    </Link>
-                  </motion.div>
+            <div className="kicker mb-3">Observation metadata</div>
+            {obs ? (
+              <div className="space-y-2 text-[12.5px]">
+                {[
+                  ['Source', obs.source],
+                  ['Scene date', obs.capture_date],
+                  ['Cloud cover', `${obs.cloud_cover}%`],
+                  ['Resolution', `${obs.resolution_m} m`],
+                  ['Item ID', obs.item_id],
+                ].map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-4 border-b border-[var(--line)] pb-2">
+                    <span className="text-[var(--muted)]">{k}</span>
+                    <span className="text-right mono text-[10.5px] break-all">{String(v ?? 'n/a')}</span>
+                  </div>
                 ))}
               </div>
-            )}
+            ) : <div className="text-[var(--muted)] text-[12px]">No observation record.</div>}
+          </Panel>
+
+          <Panel className="p-5">
+            <div className="kicker mb-3">Location history</div>
+            <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1">
+              {(data.history || []).slice(0, 12).map((h: any) => (
+                <Link key={h.id} to={`/investigation/${h.id}`} className={`block rounded-lg border px-3 py-2 no-underline ${h.id === d.id ? 'border-[rgba(94,234,212,.35)] bg-[rgba(52,211,153,.08)]' : 'border-[var(--line)] bg-[rgba(255,255,255,.02)]'}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12px] text-[var(--text)]">#{h.id} - {fmtDate(h.last_seen)}</span>
+                    <span className="text-[10px]" style={{ color: riskColor(h.risk) }}>{h.risk}</span>
+                  </div>
+                  <span className="mono text-[10.5px] text-[var(--muted)]">{h.area_ha} ha - {(h.confidence * 100).toFixed(0)}%</span>
+                </Link>
+              ))}
+              {(!data.history || data.history.length === 0) && <div className="text-[12px] text-[var(--muted)]">No prior detections.</div>}
+            </div>
           </Panel>
         </div>
       </div>
-
-      <AnimatePresence>{/* reserved for future report actions */}</AnimatePresence>
     </div>
   )
 }

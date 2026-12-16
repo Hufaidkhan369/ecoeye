@@ -341,7 +341,7 @@ export default function Dashboard() {
       </div>
 
       <p className="text-[10.5px] text-[var(--faint)] mt-5 leading-relaxed">
-        Model: {stats?.model_version ?? 'ecoeye-baseline-v1-spectral'} Â· Detections are heuristic screenings of real Sentinel-2 imagery, not confirmed illegal landfills.
+        Model: {stats?.model_version ?? "ecoeye-illegal-dump-ml-v1"} ? AI screening over real Sentinel-2 pixels/features. Predicts likely/unlikely illegal dumping (screening only), not legal proof or field confirmation.
       </p>
 
       <ScanOverlay
