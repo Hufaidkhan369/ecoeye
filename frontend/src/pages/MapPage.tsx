@@ -542,10 +542,15 @@ export default function MapPage() {
                       transition={transition(0.4)}
                     />
                   )}
-                  {selected.id && (
+                  {selected.id && !selected.isReference && (
                     <Link to={`/investigation/${selected.id}`} className="btn btn-primary btn-sm w-full mt-4">
                       Open full investigation
                     </Link>
+                  )}
+                  {selected.isReference && (
+                    <button className="btn btn-primary btn-sm w-full mt-4" onClick={analyzeHere}>
+                      Analyze this site
+                    </button>
                   )}
                   <p className="text-[10px] text-[var(--faint)] mt-3 mb-0 leading-relaxed">
                     Potential screening result. Field verification required.
