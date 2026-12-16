@@ -426,9 +426,11 @@ export default function MapPage() {
                     }}
                     eventHandlers={{
                       click: () => {
-                        setCenter([Number(s.lat), Number(s.lon)])
+                        const c: [number, number] = [Number(s.lat), Number(s.lon)]
+                        setCenter(c)
                         setQ(s.name)
-                        setMsg(`Selected ${s.name}. Click “Analyze location” to fetch real Sentinel-2 data.`)
+                        setSelected({ ...s, label: s.name, risk: 'Reference', confidence: 0, area_ha: null, status: 'reference_site', isReference: true })
+                        setMsg(`Selected ${s.name}. Now click "Analyze location" to fetch real Sentinel-2 data and run AI screening.`)
                       },
                     }}
                   >
@@ -436,8 +438,19 @@ export default function MapPage() {
                       <div style={{ minWidth: 210 }}>
                         <div className="font-semibold mb-1">{s.name}</div>
                         <div className="text-[11px] text-[var(--muted)] mb-2">{s.region}, {s.country}</div>
-                        <div className="text-[11px] text-[var(--faint)] mb-2">Publicly documented reference site.</div>
-                        <button className="btn btn-sm" onClick={() => setCenter([Number(s.lat), Number(s.lon)])}>Select</button>
+                        <div className="text-[11px] text-[var(--faint)] mb-2">Publicly documented reference site (not proof of illegal dumping).</div>
+                        <button
+                          className="btn btn-sm"
+                          onClick={() => {
+                            const c: [number, number] = [Number(s.lat), Number(s.lon)]
+                            setCenter(c)
+                            setQ(s.name)
+                            setSelected({ ...s, label: s.name, risk: 'Reference', confidence: 0, area_ha: null, status: 'reference_site', isReference: true })
+                            setMsg(`Selected ${s.name}. Now click "Analyze location" to fetch real Sentinel-2 data and run AI screening.`)
+                          }}
+                        >
+                          Select site
+                        </button>
                       </div>
                     </Popup>
                   </CircleMarker>
@@ -512,11 +525,11 @@ export default function MapPage() {
                     <span className="badge badge-neutral">{selected.status || 'requires_verification'}</span>
                   </div>
                   <div className="space-y-2 text-[12.5px]">
-                    <Row k="Prediction" v={selected.ai_dump_probability != null ? (Number(selected.ai_dump_probability) >= 0.5 ? 'Likely illegal dumping (screening)' : 'Unlikely illegal dumping (screening)') : 'Screening result'} />
-                    <Row k="AI dump probability" v={selected.ai_dump_probability != null ? `${(Number(selected.ai_dump_probability)*100).toFixed(1)}%` : 'n/a'} />
+                    {!selected.isReference && <Row k="Prediction" v={selected.ai_dump_probability != null ? (Number(selected.ai_dump_probability) >= 0.5 ? 'Likely illegal dumping (screening)' : 'Unlikely illegal dumping (screening)') : 'Screening result'} />}
+                    {!selected.isReference && <Row k="AI dump probability" v={selected.ai_dump_probability != null ? `${(Number(selected.ai_dump_probability)*100).toFixed(1)}%` : 'n/a'} />}
                     <Row k="Coordinates" v={`${Number(selected.lat).toFixed(5)}, ${Number(selected.lon).toFixed(5)}`} />
-                    <Row k="Est. area" v={`${selected.area_ha} ha`} />
-                    <Row k="Last seen" v={fmtDate(selected.last_seen)} />
+                    <Row k="Est. area" v={selected.area_ha != null ? `${selected.area_ha} ha` : 'Run analysis'} />
+                    <Row k="Last seen" v={selected.last_seen ? fmtDate(selected.last_seen) : (selected.isReference ? 'Not analyzed yet' : 'n/a')} />
                     {selected.observation && <Row k="Scene" v={selected.observation.capture_date} />}
                   </div>
                   {selected.observation?.thumbnail && (
