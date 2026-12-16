@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+﻿import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { CircleMarker, Circle, MapContainer, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet'
 import { Link } from 'react-router-dom'
-import { Search, LocateFixed, Layers3, X, MapPin, ScanEye, Radar } from 'lucide-react'
+import { Search, LocateFixed, Layers3, X, MapPin, ScanEye, Radar, ScanSearch } from 'lucide-react'
 import { api, fmtDate, riskBadge, riskColor } from '../api'
 import { Badge, EmptyState, Panel, SectionHeader, Skeleton } from '../components/UI'
 import ScanOverlay from '../components/ScanOverlay'
@@ -68,6 +68,20 @@ function TileErrorHandler({ onFail }: { onFail: () => void }) {
   return null
 }
 
+function BoundsTracker({ onChange }: { onChange: (b: any) => void }) {
+  const map = useMapEvents({
+    moveend() {
+      const b = map.getBounds()
+      onChange({ min_lat: b.getSouth(), max_lat: b.getNorth(), min_lon: b.getWest(), max_lon: b.getEast() })
+    },
+  })
+  useEffect(() => {
+    const b = map.getBounds()
+    onChange({ min_lat: b.getSouth(), max_lat: b.getNorth(), min_lon: b.getWest(), max_lon: b.getEast() })
+  }, [map, onChange])
+  return null
+}
+
 export default function MapPage() {
   const [detections, setDetections] = useState<any[]>([])
   const [sites, setSites] = useState<any[]>([])
@@ -84,7 +98,9 @@ export default function MapPage() {
   const [scanOpen, setScanOpen] = useState(false)
   const [scanRunning, setScanRunning] = useState(false)
   const [scanError, setScanError] = useState('')
+  const [scanContext, setScanContext] = useState('Fetching real Sentinel-2 imagery and running spectral screening')
   const [tileWarning, setTileWarning] = useState('')
+  const [bounds, setBounds] = useState<any>(null)
   const reduced = useReducedMotion()
 
   const load = async () => {
@@ -133,6 +149,7 @@ export default function MapPage() {
     setScanOpen(true)
     setScanRunning(true)
     setScanError('')
+    setScanContext('Fetching a real Sentinel-2 scene and running spectral screening for the selected location')
     setMsg('')
     try {
       const r = await api.analyze({
@@ -145,6 +162,77 @@ export default function MapPage() {
       )
       await load()
       setSelected({ ...r.detection, observation: r.observation, zone: r.zone })
+      window.setTimeout(() => setScanOpen(false), 1700)
+    } catch (e: any) {
+      setScanError(e.message)
+    } finally {
+      setScanRunning(false)
+    }
+  }
+
+  const scanIndiaSites = async () => {
+    setScanOpen(true)
+    setScanRunning(true)
+    setScanError('')
+    setScanContext('Scanning curated India reference waste sites with real Sentinel-2 observations (this can take a minute)')
+    setMsg('')
+    try {
+      const r = await api.scanKnown({ country: 'India', limit: 12, max_cloud: 75 })
+      const found = (r.results || []).length
+      const errs = (r.errors || []).length
+      setMsg(`India reference scan complete: ${found} site(s) analyzed${errs ? `, ${errs} could not be analyzed` : ''}. Results are screening indicators, not legal confirmation.`)
+      await load()
+      const top = (r.results || []).map((x: any) => x.detection).sort((a: any, b: any) => (b?.confidence || 0) - (a?.confidence || 0))[0]
+      if (top) focus(top)
+      window.setTimeout(() => setScanOpen(false), 1700)
+    } catch (e: any) {
+      setScanError(e.message)
+    } finally {
+      setScanRunning(false)
+    }
+  }
+
+  const scanIndiaGrid = async () => {
+    setScanOpen(true)
+    setScanRunning(true)
+    setScanError('')
+    setScanContext('Sampling an India grid with real Sentinel-2 observations to surface potential hotspots (coarse screening, can take a few minutes)')
+    setMsg('')
+    try {
+      const r = await api.scanGrid({ country: 'India', max_points: 8, step_km: 160, max_cloud: 75, min_confidence: 0.45 })
+      const candidates = r.candidates || []
+      setMsg(`India grid sample complete: ${r.scanned_points || 0} points scanned, ${candidates.length} candidate hotspot(s) surfaced for follow-up. Candidates are not confirmed illegal dumping.`)
+      await load()
+      const top = candidates[0]?.detection
+      if (top) focus({ ...top, observation: candidates[0].observation, zone: candidates[0].zone })
+      window.setTimeout(() => setScanOpen(false), 1700)
+    } catch (e: any) {
+      setScanError(e.message)
+    } finally {
+      setScanRunning(false)
+    }
+  }
+
+  const scanVisibleArea = async () => {
+    if (!bounds) { setMsg('Map bounds not ready yet.'); return }
+    const latSpan = Math.abs(bounds.max_lat - bounds.min_lat)
+    const lonSpan = Math.abs(bounds.max_lon - bounds.min_lon)
+    if (latSpan > 12 || lonSpan > 12) {
+      setMsg('Zoom into a smaller area (city/district) before scanning visible area. Large-area scans are limited for speed and API safety.')
+      return
+    }
+    setScanOpen(true)
+    setScanRunning(true)
+    setScanError('')
+    setScanContext('Sampling the visible map area with real Sentinel-2 observations to surface potential hotspots (sample scan, not full coverage)')
+    setMsg('')
+    try {
+      const r = await api.scanGrid({ country: 'India', bounds, max_points: 8, step_km: Math.max(25, Math.round(latSpan * 18)), max_cloud: 75, min_confidence: 0.42 })
+      const candidates = r.candidates || []
+      setMsg(`Visible-area scan complete: ${r.scanned_points || 0} points sampled, ${candidates.length} candidate hotspot(s) found. Candidates require visual/field verification; not proof of illegal dumping.`)
+      await load()
+      const top = candidates[0]?.detection
+      if (top) focus({ ...top, observation: candidates[0].observation, zone: candidates[0].zone })
       window.setTimeout(() => setScanOpen(false), 1700)
     } catch (e: any) {
       setScanError(e.message)
@@ -183,14 +271,23 @@ export default function MapPage() {
       <SectionHeader
         kicker="Satellite explorer · India focus"
         title="India Satellite Map"
-        description="India-first screening view. Real Sentinel-2 observations and potential dumping-site markers are shown for verification — never confirmed landfills."
+        description="India-first screening view. Use reference-site scan or area sampling to surface potential hotspots, then verify with real scene inspection and field evidence."
         action={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button className="btn btn-sm" onClick={() => setCenter(INDIA_CENTER)} title="Reset to India view">
               <MapPin size={14} /> India view
             </button>
             <button className="btn btn-sm" onClick={cycleLayer} title="Switch basemap">
               <Layers3 size={14} /> {LAYERS[layer].label}
+            </button>
+            <button className="btn btn-sm" onClick={scanIndiaSites} disabled={scanRunning} title="Scan curated India reference sites">
+              <ScanSearch size={14} /> Scan India sites
+            </button>
+            <button className="btn btn-sm" onClick={scanIndiaGrid} disabled={scanRunning} title="Coarse India sample scan for hotspot candidates">
+              <Radar size={14} /> Scan India grid
+            </button>
+            <button className="btn btn-sm" onClick={scanVisibleArea} disabled={scanRunning} title="Sample-scan visible map area for candidates">
+              <ScanEye size={14} /> Scan visible area
             </button>
             <button className="btn btn-primary btn-sm" onClick={analyzeHere} disabled={!center || scanRunning}>
               <LocateFixed size={14} /> Analyze location
@@ -265,6 +362,7 @@ export default function MapPage() {
               />
               <TileErrorHandler key={`err-${layer}`} onFail={handleTileFail} />
               <MapReady />
+              <BoundsTracker onChange={setBounds} />
               <FlyTo center={center} />
 
               {selected && (
@@ -385,7 +483,7 @@ export default function MapPage() {
             </div>
           </div>
           <div className="text-[10px] text-[var(--faint)] mt-2.5 leading-relaxed">
-            Basemap: © OpenStreetMap contributors, © CARTO, © Esri (World Imagery). Detection boundaries are screening estimates drawn from analysis results — not surveyed perimeters.
+            Basemap: © OpenStreetMap contributors, © Esri (World Imagery). Detection boundaries are screening estimates drawn from analysis results — not surveyed perimeters.
           </div>
         </div>
 
@@ -493,7 +591,7 @@ export default function MapPage() {
         running={scanRunning}
         error={scanError}
         onClose={() => setScanOpen(false)}
-        context="Fetching a real Sentinel-2 scene and running spectral screening for the selected location"
+        context={scanContext}
       />
     </div>
   )

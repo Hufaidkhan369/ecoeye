@@ -42,7 +42,9 @@ export const api = {
   markAllRead: () => req<any>('/api/alerts/mark-all-read', { method: 'POST' }),
   analyze: (p: any) => req<any>('/api/analyze', { method: 'POST', body: JSON.stringify(p) }),
   compare: (p: any) => req<any>('/api/compare', { method: 'POST', body: JSON.stringify(p) }),
-  scanKnown: (limit = 4) => req<any>('/api/scan-known', { method: 'POST', body: JSON.stringify({ limit }) }),
+  scanKnown: (payload: any = { limit: 6 }) =>
+    req<any>('/api/scan-known', { method: 'POST', body: JSON.stringify(typeof payload === 'number' ? { limit: payload } : payload) }),
+  scanGrid: (payload: any = {}) => req<any>('/api/scan-grid', { method: 'POST', body: JSON.stringify(payload) }),
   reports: () => req<any>('/api/reports'),
   createReport: (p: any) => req<any>('/api/reports', { method: 'POST', body: JSON.stringify(p) }),
   updateReport: (id: number, p: any) => req<any>(`/api/reports/${id}`, { method: 'PATCH', body: JSON.stringify(p) }),

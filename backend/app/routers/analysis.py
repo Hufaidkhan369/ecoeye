@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+﻿from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc
 from ..db import get_db
@@ -156,23 +156,139 @@ async def compare_location(payload: dict, db: AsyncSession = Depends(get_db)):
     }
 
 
+def _site_matches_country(site: dict, country: str) -> bool:
+    c = (country or "").strip().lower()
+    if not c or c in ("all", "*"):
+        return True
+    return (site.get("country") or "").strip().lower() == c
+
+
 @router.post("/scan-known")
 async def scan_known(payload: dict = {}, db: AsyncSession = Depends(get_db)):
-    """Scan a subset of known landfill sites (real locations) with real latest Sentinel-2 observations.
-    limit defaults to 6 to keep it fast/responsible."""
-    limit = int((payload or {}).get("limit", 6))
-    sites = KNOWN_SITES[:limit]
+    """Scan curated known/reference waste sites with real latest Sentinel-2 observations.
+    This is a reference-site scan (not a complete inventory)."""
+    p = payload or {}
+    limit = max(1, min(int(p.get("limit", 10)), 30))
+    country = (p.get("country") or "").strip()
+    include_global = bool(p.get("include_global", False))
+    max_cloud = max(10, min(int(p.get("max_cloud", 70)), 95))
+
+    sites = [s for s in KNOWN_SITES if _site_matches_country(s, country)]
+    if country.lower() == "india" and include_global:
+        sites = sites + [s for s in KNOWN_SITES if (s.get("country") or "").lower() != "india"]
+    # de-dupe by id while preserving order
+    seen = set(); ordered = []
+    for s in sites:
+        if s["id"] in seen: continue
+        seen.add(s["id"]); ordered.append(s)
+    sites = ordered[:limit]
+
     results = []
     errors = []
     for s in sites:
         try:
             r = await analyze_location({
                 "lat": s["lat"], "lon": s["lon"], "name": s["name"],
-                "country": s["country"], "region": s["region"], "known": True, "max_cloud": 70
+                "country": s["country"], "region": s["region"], "known": True, "max_cloud": max_cloud
             }, db)
             results.append(r)
         except HTTPException as e:
-            errors.append({"site": s["name"], "error": e.detail})
+            errors.append({"site": s["name"], "error": e.detail, "lat": s["lat"], "lon": s["lon"]})
         except Exception as e:
-            errors.append({"site": s["name"], "error": str(e)})
-    return {"scanned": len(results), "results": results, "errors": errors, "model_note": MODEL_NOTE}
+            errors.append({"site": s["name"], "error": str(e), "lat": s["lat"], "lon": s["lon"]})
+    return {
+        "scanned": len(results),
+        "requested": len(sites),
+        "country": country or "all",
+        "results": results,
+        "errors": errors,
+        "model_note": MODEL_NOTE,
+        "note": "Reference-site scan only. Results are screening indicators and require field verification.",
+    }
+
+
+def _grid_points(min_lat, max_lat, min_lon, max_lon, step_km: float, max_points: int):
+    # Rough conversion near India latitudes.
+    import math
+    lat_step = max(0.1, step_km / 111.0)
+    mid_lat = (min_lat + max_lat) / 2
+    lon_step = max(0.1, step_km / (111.0 * max(0.35, math.cos(math.radians(mid_lat)))))
+    points = []
+    lat = min_lat
+    row = 0
+    while lat <= max_lat and len(points) < 500:
+        lon_offset = (lon_step / 2) if (row % 2) else 0.0
+        lon = min_lon + lon_offset
+        while lon <= max_lon and len(points) < 500:
+            points.append({"lat": round(lat, 4), "lon": round(lon, 4), "name": f"Grid {lat:.2f},{lon:.2f}"})
+            lon += lon_step
+        lat += lat_step
+        row += 1
+    # deterministic subsample if too many
+    if len(points) > max_points:
+        # spread selection across list
+        idxs = [round(i * (len(points)-1) / (max_points-1)) for i in range(max_points)] if max_points > 1 else [0]
+        points = [points[i] for i in idxs]
+    return points[:max_points]
+
+
+@router.post("/scan-grid")
+async def scan_grid(payload: dict = {}, db: AsyncSession = Depends(get_db)):
+    """Sample-scan a coarse grid to surface candidate hotspots for investigation.
+    Honest limitations: coarse sampling only, screening heuristic only, not legal proof."""
+    p = payload or {}
+    country = (p.get("country") or "India").strip()
+    max_points = max(4, min(int(p.get("max_points", 12)), 24))
+    step_km = max(25.0, min(float(p.get("step_km", 140.0)), 300.0))
+    max_cloud = max(10, min(int(p.get("max_cloud", 70)), 95))
+    min_confidence = max(0.0, min(float(p.get("min_confidence", 0.45)), 0.95))
+
+    bounds = p.get("bounds") or {}
+    if bounds:
+        try:
+            min_lat = float(bounds["min_lat"]); max_lat = float(bounds["max_lat"])
+            min_lon = float(bounds["min_lon"]); max_lon = float(bounds["max_lon"])
+        except Exception:
+            raise HTTPException(400, "bounds must include min_lat,max_lat,min_lon,max_lon")
+        if min_lat >= max_lat or min_lon >= max_lon:
+            raise HTTPException(400, "Invalid bounds")
+        # keep bounded to reasonable area
+        if (max_lat-min_lat) > 15 or (max_lon-min_lon) > 15:
+            raise HTTPException(400, "Bounds too large for a sample scan. Use a smaller area (district/city/region).")
+        points = _grid_points(min_lat, max_lat, min_lon, max_lon, step_km, max_points)
+        scan_label = "custom bounds"
+    else:
+        if country.lower() != "india":
+            raise HTTPException(400, "Default grid scan currently supports India only. Provide bounds or use /api/analyze.")
+        # India-focused coarse sample (bounding box) - not full coverage.
+        points = _grid_points(8.0, 33.5, 68.5, 90.5, step_km, max_points)
+        scan_label = "India coarse sample"
+
+    results = []
+    errors = []
+    for pt in points:
+        try:
+            r = await analyze_location({
+                "lat": pt["lat"], "lon": pt["lon"], "name": pt["name"],
+                "country": country or "India", "region": "Grid sample", "known": False, "max_cloud": max_cloud
+            }, db)
+            det = r.get("detection", {})
+            if float(det.get("confidence", 0)) >= min_confidence or det.get("risk") in ("High", "Critical"):
+                results.append(r)
+        except HTTPException as e:
+            errors.append({"point": pt, "error": e.detail})
+        except Exception as e:
+            errors.append({"point": pt, "error": str(e)})
+
+    # sort candidates by confidence desc
+    results.sort(key=lambda x: float((x.get("detection") or {}).get("confidence", 0)), reverse=True)
+    return {
+        "country": country or "India",
+        "scan_label": scan_label,
+        "scanned_points": len(points),
+        "candidate_count": len(results),
+        "candidates": results,
+        "errors": errors,
+        "model_note": MODEL_NOTE,
+        "note": "Coarse sample scan only (not full coverage). Candidates are potential sites needing human/satellite follow-up and field verification. No result is proof of illegal dumping.",
+    }

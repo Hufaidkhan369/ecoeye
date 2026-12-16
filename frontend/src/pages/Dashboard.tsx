@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import {
@@ -72,7 +72,7 @@ export default function Dashboard() {
     setScanError('')
     setScanMsg('')
     try {
-      const r = await api.scanKnown(4)
+      const r = await api.scanKnown({ country: 'India', limit: 8, max_cloud: 75 })
       const msg = `Scanned ${r.scanned} site(s). ${r.errors?.length ? `${r.errors.length} failed (network/STAC).` : ''}`
       setScanMsg(msg)
       await load()
@@ -112,7 +112,7 @@ export default function Dashboard() {
               Refresh
             </button>
             <button className="btn btn-primary btn-sm" onClick={scan} disabled={scanRunning}>
-              <Radar size={14} /> Scan known sites
+              <Radar size={14} /> Scan India reference sites
             </button>
           </>
         }
@@ -136,7 +136,7 @@ export default function Dashboard() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
           >
-            Error: {err} — is the backend running?
+            Error: {err} â€” is the backend running?
           </motion.div>
         )}
       </AnimatePresence>
@@ -164,7 +164,7 @@ export default function Dashboard() {
           <div className="flex items-start justify-between gap-4 mb-4">
             <div>
               <div className="font-semibold text-[14px]">Detection timeline</div>
-              <div className="text-[11px] text-[var(--muted)] mt-1">Estimated area by observation date · real records</div>
+              <div className="text-[11px] text-[var(--muted)] mt-1">Estimated area by observation date Â· real records</div>
             </div>
             <span className="badge badge-info">{timeline.length} points</span>
           </div>
@@ -331,7 +331,7 @@ export default function Dashboard() {
                   <div className="mt-0.5"><Badge level={a.severity} /></div>
                   <div className="min-w-0">
                     <div className="text-[13px] font-medium">{a.title}</div>
-                    <div className="text-[11px] text-[var(--muted)] mt-1">{a.location} · {fmtDate(a.created_at)}</div>
+                    <div className="text-[11px] text-[var(--muted)] mt-1">{a.location} Â· {fmtDate(a.created_at)}</div>
                   </div>
                 </motion.div>
               ))}
@@ -341,7 +341,7 @@ export default function Dashboard() {
       </div>
 
       <p className="text-[10.5px] text-[var(--faint)] mt-5 leading-relaxed">
-        Model: {stats?.model_version ?? 'ecoeye-baseline-v1-spectral'} · Detections are heuristic screenings of real Sentinel-2 imagery, not confirmed illegal landfills.
+        Model: {stats?.model_version ?? 'ecoeye-baseline-v1-spectral'} Â· Detections are heuristic screenings of real Sentinel-2 imagery, not confirmed illegal landfills.
       </p>
 
       <ScanOverlay
