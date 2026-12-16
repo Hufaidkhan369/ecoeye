@@ -44,7 +44,7 @@ async def analyze_location(payload: dict, db: AsyncSession = Depends(get_db)):
     obs = Observation(zone_id=zone.id, **obs_data)
     db.add(obs); await db.flush()
 
-    analysis = await score_site(lat, lon, cloud_cover=obs_data.get("cloud_cover", 20), known=known, image_url=obs_data.get("thumbnail") or obs_data.get("tile_url"))
+    analysis = await score_site(lat, lon, cloud_cover=obs_data.get("cloud_cover", 20), known=known, image_url=obs_data.get("thumbnail") or obs_data.get("tile_url"), scene_stats=(obs_data.get("assets") or {}).get("scene_stats"))
     det = Detection(
         observation_id=obs.id, zone_id=zone.id, label="Potential Dumping Site",
         lat=lat, lon=lon, area_ha=analysis["area_ha"], confidence=analysis["confidence"],
@@ -111,8 +111,8 @@ async def compare_location(payload: dict, db: AsyncSession = Depends(get_db)):
     oa = Observation(zone_id=zone.id, **pair["after"])
     db.add_all([ob, oa]); await db.flush()
 
-    s_before = await score_site(lat, lon, cloud_cover=pair["before"]["cloud_cover"], known=known, image_url=pair["before"].get("thumbnail") or pair["before"].get("tile_url"))
-    s_after = await score_site(lat, lon, cloud_cover=pair["after"]["cloud_cover"], known=known, image_url=pair["after"].get("thumbnail") or pair["after"].get("tile_url"))
+    s_before = await score_site(lat, lon, cloud_cover=pair["before"]["cloud_cover"], known=known, image_url=pair["before"].get("thumbnail") or pair["before"].get("tile_url"), scene_stats=((pair["before"].get("assets") or {}).get("scene_stats")))
+    s_after = await score_site(lat, lon, cloud_cover=pair["after"]["cloud_cover"], known=known, image_url=pair["after"].get("thumbnail") or pair["after"].get("tile_url"), scene_stats=((pair["after"].get("assets") or {}).get("scene_stats")))
     # Use the two real scene analyses directly (honest: heuristic pixel analysis per scene).
     # A production system would diff aligned band rasters pixel-by-pixel.
     s_after_adj = dict(s_after)

@@ -79,6 +79,25 @@ def feature_to_observation(feature: Dict[str, Any], lat: float, lon: float) -> D
         return None
     thumb = href("thumbnail", "rendered_preview")
     visual = href("visual", "rendered_preview")
+    scene_stats = {
+        "cloud_cover_pct": float(props.get("eo:cloud_cover") or 0),
+        "cloud_shadow_pct": float(props.get("s2:cloud_shadow_percentage") or 0),
+        "high_proba_clouds_pct": float(props.get("s2:high_proba_clouds_percentage") or 0),
+        "medium_proba_clouds_pct": float(props.get("s2:medium_proba_clouds_percentage") or 0),
+        "thin_cirrus_pct": float(props.get("s2:thin_cirrus_percentage") or 0),
+        "snow_ice_pct": float(props.get("s2:snow_ice_percentage") or 0),
+        "vegetation_pct": float(props.get("s2:vegetation_percentage") or 0),
+        "not_vegetated_pct": float(props.get("s2:not_vegetated_percentage") or 0),
+        "water_pct": float(props.get("s2:water_percentage") or 0),
+        "unclassified_pct": float(props.get("s2:unclassified_percentage") or 0),
+        "nodata_pct": float(props.get("s2:nodata_pixel_percentage") or 0),
+        "saturated_defective_pct": float(props.get("s2:saturated_defective_pixel_percentage") or 0),
+        "sun_elevation": float(props.get("view:sun_elevation") or 0),
+        "sun_azimuth": float(props.get("view:sun_azimuth") or 0),
+        "view_incidence_angle": float(props.get("view:incidence_angle") or 0),
+        "platform": props.get("platform"),
+        "processing_baseline": props.get("s2:processing_baseline"),
+    }
     return {
         "source": "Sentinel-2 L2A (Copernicus/ESA) via Earth Search STAC",
         "collection": COLLECTION,
@@ -96,9 +115,14 @@ def feature_to_observation(feature: Dict[str, Any], lat: float, lon: float) -> D
             "green": href("green", "B03"),
             "blue": href("blue", "B02"),
             "nir": href("nir", "B08"),
+            "nir08": href("nir08", "B8A"),
             "swir16": href("swir16", "B11"),
+            "swir22": href("swir22", "B12"),
             "scl": href("scl"),
+            "aot": href("aot"),
+            "wvp": href("wvp"),
             "tilejson": href("tilejson"),
+            "scene_stats": scene_stats,
         },
         "thumbnail": thumb or visual,
         "tile_url": visual or thumb,

@@ -11,7 +11,7 @@ const BLOCKS = [
     accent: '#38bdf8',
     body: (
       <ul className="m-0 pl-[18px] leading-[1.95] text-[#d5e5df] text-[12.5px]">
-        <li><b>Sentinel-2 Level-2A</b> (Copernicus / ESA) fetched live from Earth Search STAC (<code>earth-search.aws.element84.com/v1</code>, collection <code>sentinel-2-l2a</code>). Scene ID, capture date, cloud cover, bbox and asset links are stored.</li>
+        <li><b>Sentinel-2 Level-2A</b> (Copernicus / ESA) fetched live from Earth Search STAC (<code>earth-search.aws.element84.com/v1</code>, collection <code>sentinel-2-l2a</code>). Scene ID, capture date, cloud cover, bbox, asset links, and scene-classification stats (vegetation/not-vegetated/water/cloud/shadow/snow/sun angle) are stored.</li>
         <li><b>OpenStreetMap / Nominatim</b> for geocoding and basemap context.</li>
         <li><b>Reference sites</b> from public records — clearly labelled, never used as ground truth.</li>
       </ul>
@@ -24,10 +24,10 @@ const BLOCKS = [
     body: (
       <>
         <p className="m-0 leading-[1.85] text-[#d5e5df] text-[12.5px]">
-          <b>ecoeye-baseline-v1-spectral</b> downloads the real Sentinel-2 visual asset and computes pixel proxies for greenness, brownness, grayness, brightness and texture, combined with cloud cover and known-site context.
+          <b>ecoeye-illegal-dump-ml-v2</b> uses real Sentinel-2 scene statistics + visual-pixel features. Factors include: vegetation/not-vegetated/water/cloud/shadow/snow percentages, sun elevation, cloud/data-quality penalties, NDVI proxy, greenness, brownness, grayness, brightness, texture, edge density, patchiness, waste-pixel fraction, color ratios/saturation, and cloud cover. A logistic-regression model outputs an AI dumping-likelihood score (screening).
         </p>
         <p className="mt-3 mb-0 leading-[1.85] text-[#fcd9a6] text-[12.5px]">
-          This is <b>not</b> a trained segmentation model and <b>not</b> ground truth. Results are labelled “Potential Dumping Site” and require field verification.
+          This is a <b>screening model</b>, not a legal determination and not ground truth. Ambiguous urban/green/desert/water scenes can be misclassified. Results require field verification.
         </p>
       </>
     ),
@@ -58,6 +58,7 @@ VITE_API_BASE=http://localhost:8000   # dev only`}</pre>
         <li>“Real-time” means latest available satellite pass — not live video.</li>
         <li>Every detection stores its model version and source observation metadata.</li>
       </ul>
+    
     ),
   },
 ]
