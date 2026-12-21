@@ -13,7 +13,6 @@ const BLOCKS = [
       <ul className="m-0 pl-[18px] leading-[1.95] text-[#d5e5df] text-[12.5px]">
         <li><b>Sentinel-2 Level-2A</b> (Copernicus / ESA) fetched live from Earth Search STAC (<code>earth-search.aws.element84.com/v1</code>, collection <code>sentinel-2-l2a</code>). Scene ID, capture date, cloud cover, bbox, asset links, and scene-classification stats (vegetation/not-vegetated/water/cloud/shadow/snow/sun angle) are stored.</li>
         <li><b>OpenStreetMap / Nominatim</b> for geocoding and basemap context.</li>
-        <li><b>Reference sites</b> from public records — clearly labelled, never used as ground truth.</li>
       </ul>
     ),
   },

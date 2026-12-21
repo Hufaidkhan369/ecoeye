@@ -25,7 +25,6 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   health: () => req<any>('/api/health'),
   stats: () => req<any>('/api/stats'),
-  knownSites: () => req<any>('/api/known-sites'),
   geocode: (q: string) => req<any>(`/api/geocode?q=${encodeURIComponent(q)}`),
   zones: () => req<any>('/api/zones'),
   createZone: (p: any) => req<any>('/api/zones', { method: 'POST', body: JSON.stringify(p) }),
@@ -46,8 +45,6 @@ export const api = {
   markAllRead: () => req<any>('/api/alerts/mark-all-read', { method: 'POST' }),
   analyze: (p: any) => req<any>('/api/analyze', { method: 'POST', body: JSON.stringify(p) }),
   compare: (p: any) => req<any>('/api/compare', { method: 'POST', body: JSON.stringify(p) }),
-  scanKnown: (payload: any = { limit: 6 }) =>
-    req<any>('/api/scan-known', { method: 'POST', body: JSON.stringify(typeof payload === 'number' ? { limit: payload } : payload) }),
   scanGrid: (payload: any = {}) => req<any>('/api/scan-grid', { method: 'POST', body: JSON.stringify(payload) }),
   reports: () => req<any>('/api/reports'),
   createReport: (p: any) => req<any>('/api/reports', { method: 'POST', body: JSON.stringify(p) }),

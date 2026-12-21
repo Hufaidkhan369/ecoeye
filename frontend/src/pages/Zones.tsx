@@ -80,7 +80,7 @@ export default function Zones() {
             Add a zone
           </div>
           <form onSubmit={create} className="flex flex-col gap-3.5">
-            <label className="field">Name<input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Ghazipur watch" required /></label>
+            <label className="field">Name<input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. My monitoring zone" required /></label>
             <div className="grid grid-cols-2 gap-3">
               <label className="field">Latitude<input className="input" value={form.lat} onChange={(e) => setForm({ ...form, lat: e.target.value })} required /></label>
               <label className="field">Longitude<input className="input" value={form.lon} onChange={(e) => setForm({ ...form, lon: e.target.value })} required /></label>

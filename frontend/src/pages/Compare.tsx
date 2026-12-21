@@ -7,19 +7,14 @@ import ComparisonSlider from '../components/ComparisonSlider'
 import ScanOverlay from '../components/ScanOverlay'
 import { transition } from '../lib/motion'
 
-const PRESETS = [
-  { name: 'Ghazipur Landfill, Delhi', lat: 28.6245, lon: 77.3278, country: 'India', region: 'Delhi' },
-  { name: 'Bhalswa Landfill, Delhi', lat: 28.7394, lon: 77.1577, country: 'India', region: 'Delhi' },
-  { name: 'Deonar Dumping Ground, Mumbai', lat: 19.0711, lon: 72.9253, country: 'India', region: 'Mumbai' },
-  { name: 'Olusosun Dumpsite, Lagos', lat: 6.5938, lon: 3.3815, country: 'Nigeria', region: 'Lagos' },
-]
+const PRESETS: Array<{name:string;lat:number;lon:number;country:string;region:string}> = []
 
 export default function Compare() {
   const today = new Date().toISOString().slice(0, 10)
   const lastYear = new Date(Date.now() - 365 * 24 * 3600 * 1000).toISOString().slice(0, 10)
-  const [lat, setLat] = useState('28.6245')
-  const [lon, setLon] = useState('77.3278')
-  const [name, setName] = useState('Ghazipur Landfill, Delhi')
+  const [lat, setLat] = useState('')
+  const [lon, setLon] = useState('')
+  const [name, setName] = useState('')
   const [before, setBefore] = useState(lastYear)
   const [after, setAfter] = useState(today)
   const [loading, setLoading] = useState(false)

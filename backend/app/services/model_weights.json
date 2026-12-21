@@ -4,8 +4,8 @@
   "model_type": "logistic_regression_screening",
   "trained_on": "real_sentinel2_scene_quality_plus_visual_pixel_features",
   "training_samples": 20,
-  "positive_class": "known_waste_landfill_reference_site_india",
-  "negative_class": "non_dump_reference_site_india",
+  "positive_class": "documented_waste_or_landfill_example_india_training_only",
+  "negative_class": "non_dump_example_india_training_only",
   "feature_keys": [
     "scene_cloud_shadow_pct",
     "scene_snow_ice_pct",

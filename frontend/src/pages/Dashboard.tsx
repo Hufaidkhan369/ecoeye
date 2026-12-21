@@ -72,8 +72,8 @@ export default function Dashboard() {
     setScanError('')
     setScanMsg('')
     try {
-      const r = await api.scanKnown({ country: 'India', limit: 8, max_cloud: 75 })
-      const msg = `Scanned ${r.scanned} site(s). ${r.errors?.length ? `${r.errors.length} failed (network/STAC).` : ''}`
+      const r = await api.scanGrid({ country: 'India', step_km: 220, limit: 12, max_cloud: 70, min_confidence: 0.45 })
+      const msg = `Scanned ${r.scanned} real Sentinel-2 locations. ${r.candidates?.length || 0} candidate(s) found. ${r.errors?.length ? `${r.errors.length} failed.` : ''}`
       setScanMsg(msg)
       await load()
       window.setTimeout(() => setScanOpen(false), 1600)
@@ -112,7 +112,7 @@ export default function Dashboard() {
               Refresh
             </button>
             <button className="btn btn-primary btn-sm" onClick={scan} disabled={scanRunning}>
-              <Radar size={14} /> Scan India reference sites
+              <Radar size={14} /> Scan India (real Sentinel-2)
             </button>
           </>
         }
@@ -174,7 +174,7 @@ export default function Dashboard() {
             <EmptyState
               icon={<Activity size={28} />}
               title="No detections yet"
-              description="Run a scan of known sites to fetch real Sentinel-2 imagery and populate the timeline."
+              description="Run a real Sentinel-2 sample scan to fetch imagery and populate the timeline."
             />
           ) : (
             <motion.div
@@ -349,7 +349,7 @@ export default function Dashboard() {
         running={scanRunning}
         error={scanError}
         onClose={() => setScanOpen(false)}
-        context="Scanning curated reference sites with live Sentinel-2 imagery"
+        context="Scanning real Sentinel-2 sample locations (no hardcoded sites)"
       />
     </div>
   )

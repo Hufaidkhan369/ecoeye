@@ -2,7 +2,7 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { CircleMarker, Circle, MapContainer, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet'
 import { Link } from 'react-router-dom'
-import { Search, LocateFixed, Layers3, X, MapPin, ScanEye, Radar, ScanSearch } from 'lucide-react'
+import { Search, LocateFixed, Layers3, X, MapPin, ScanEye, Radar } from 'lucide-react'
 import { api, fmtDate, riskBadge, riskColor } from '../api'
 import { Badge, EmptyState, Panel, SectionHeader, Skeleton } from '../components/UI'
 import ScanOverlay from '../components/ScanOverlay'
@@ -84,13 +84,11 @@ function BoundsTracker({ onChange }: { onChange: (b: any) => void }) {
 
 export default function MapPage() {
   const [detections, setDetections] = useState<any[]>([])
-  const [sites, setSites] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [q, setQ] = useState('')
   const [searching, setSearching] = useState(false)
   const [center, setCenter] = useState<[number, number] | null>(null)
   const [risk, setRisk] = useState('All')
-  const [showKnown, setShowKnown] = useState(true)
   const [layer, setLayer] = useState<LayerKey>('dark')
   const [selected, setSelected] = useState<any>(null)
   const [err, setErr] = useState('')
@@ -106,9 +104,8 @@ export default function MapPage() {
   const load = async () => {
     setLoading(true)
     try {
-      const [d, k] = await Promise.all([api.detections({}), api.knownSites()])
+      const d = await api.detections({})
       setDetections(d.detections || [])
-      setSites(k.sites || [])
     } catch (e: any) {
       setErr(e.message)
     } finally {
@@ -162,28 +159,6 @@ export default function MapPage() {
       )
       await load()
       setSelected({ ...r.detection, observation: r.observation, zone: r.zone })
-      window.setTimeout(() => setScanOpen(false), 1700)
-    } catch (e: any) {
-      setScanError(e.message)
-    } finally {
-      setScanRunning(false)
-    }
-  }
-
-  const scanIndiaSites = async () => {
-    setScanOpen(true)
-    setScanRunning(true)
-    setScanError('')
-    setScanContext('Scanning curated India reference waste sites with real Sentinel-2 observations (this can take a minute)')
-    setMsg('')
-    try {
-      const r = await api.scanKnown({ country: 'India', limit: 12, max_cloud: 75 })
-      const found = (r.results || []).length
-      const errs = (r.errors || []).length
-      setMsg(`India reference scan complete: ${found} site(s) analyzed${errs ? `, ${errs} could not be analyzed` : ''}. Results are screening indicators, not legal confirmation.`)
-      await load()
-      const top = (r.results || []).map((x: any) => x.detection).sort((a: any, b: any) => (b?.confidence || 0) - (a?.confidence || 0))[0]
-      if (top) focus(top)
       window.setTimeout(() => setScanOpen(false), 1700)
     } catch (e: any) {
       setScanError(e.message)
@@ -271,7 +246,7 @@ export default function MapPage() {
       <SectionHeader
         kicker="Satellite explorer · India focus"
         title="India Satellite Map"
-        description="India-first screening view. Use reference-site scan or area sampling to surface potential hotspots, then verify with real scene inspection and field evidence."
+        description="India-first screening view. Select a location or scan a visible area to fetch real Sentinel-2 observations and surface potential hotspots. Verify with scene inspection and field evidence."
         action={
           <div className="flex flex-wrap items-center gap-2">
             <button className="btn btn-sm" onClick={() => setCenter(INDIA_CENTER)} title="Reset to India view">
@@ -279,9 +254,6 @@ export default function MapPage() {
             </button>
             <button className="btn btn-sm" onClick={cycleLayer} title="Switch basemap">
               <Layers3 size={14} /> {LAYERS[layer].label}
-            </button>
-            <button className="btn btn-sm" onClick={scanIndiaSites} disabled={scanRunning} title="Scan curated India reference sites">
-              <ScanSearch size={14} /> Scan India sites
             </button>
             <button className="btn btn-sm" onClick={scanIndiaGrid} disabled={scanRunning} title="Coarse India sample scan for hotspot candidates">
               <Radar size={14} /> Scan India grid
@@ -301,7 +273,7 @@ export default function MapPage() {
           <Search size={15} className="absolute left-3 top-3 text-[var(--muted)]" />
           <input
             className="input !pl-9"
-            placeholder="Search a place — e.g. Ghazipur Delhi, Lagos, Manila..."
+            placeholder="Search a place in India ? e.g. Delhi, Mumbai, Bengaluru..."
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -312,10 +284,6 @@ export default function MapPage() {
             <option key={r} value={r}>{r === 'All' ? 'All risk levels' : r}</option>
           ))}
         </select>
-        <label className="flex items-center gap-2 text-[12px] text-[var(--muted)] px-1">
-          <input type="checkbox" checked={showKnown} onChange={(e) => setShowKnown(e.target.checked)} />
-          Reference sites
-        </label>
       </form>
 
       <AnimatePresence>
@@ -409,52 +377,6 @@ export default function MapPage() {
                   </Popup>
                 </CircleMarker>
               ))}
-
-              {showKnown &&
-                sites.map((s) => (
-                  <CircleMarker
-                    key={`k-${s.id}`}
-                    center={[Number(s.lat), Number(s.lon)]}
-                    radius={6}
-                    pathOptions={{
-                      color: '#5eead4',
-                      fillColor: '#5eead4',
-                      fillOpacity: 0.14,
-                      weight: 1.5,
-                      dashArray: '4 4',
-                      className: 'eco-marker',
-                    }}
-                    eventHandlers={{
-                      click: () => {
-                        const c: [number, number] = [Number(s.lat), Number(s.lon)]
-                        setCenter(c)
-                        setQ(s.name)
-                        setSelected({ ...s, label: s.name, risk: 'Reference', confidence: 0, area_ha: null, status: 'reference_site', isReference: true })
-                        setMsg(`Selected ${s.name}. Now click "Analyze location" to fetch real Sentinel-2 data and run AI screening.`)
-                      },
-                    }}
-                  >
-                    <Popup>
-                      <div style={{ minWidth: 210 }}>
-                        <div className="font-semibold mb-1">{s.name}</div>
-                        <div className="text-[11px] text-[var(--muted)] mb-2">{s.region}, {s.country}</div>
-                        <div className="text-[11px] text-[var(--faint)] mb-2">Publicly documented reference site (not proof of illegal dumping).</div>
-                        <button
-                          className="btn btn-sm"
-                          onClick={() => {
-                            const c: [number, number] = [Number(s.lat), Number(s.lon)]
-                            setCenter(c)
-                            setQ(s.name)
-                            setSelected({ ...s, label: s.name, risk: 'Reference', confidence: 0, area_ha: null, status: 'reference_site', isReference: true })
-                            setMsg(`Selected ${s.name}. Now click "Analyze location" to fetch real Sentinel-2 data and run AI screening.`)
-                          }}
-                        >
-                          Select site
-                        </button>
-                      </div>
-                    </Popup>
-                  </CircleMarker>
-                ))}
             </MapContainer>
 
             <AnimatePresence>
@@ -488,7 +410,6 @@ export default function MapPage() {
                 ['#fb923c', 'High'],
                 ['#fbbf24', 'Medium'],
                 ['#34d399', 'Low'],
-                ['#5eead4', 'Reference'],
               ].map(([c, l]) => (
                 <span key={l} className="flex items-center gap-1.5 text-[10px] text-[var(--muted)]">
                   <span className="w-2 h-2 rounded-full" style={{ background: c, boxShadow: `0 0 8px ${c}` }} /> {l}
@@ -525,11 +446,11 @@ export default function MapPage() {
                     <span className="badge badge-neutral">{selected.status || 'requires_verification'}</span>
                   </div>
                   <div className="space-y-2 text-[12.5px]">
-                    {!selected.isReference && <Row k="Prediction" v={selected.ai_dump_probability != null ? (Number(selected.ai_dump_probability) >= 0.5 ? 'Likely illegal dumping (screening)' : 'Unlikely illegal dumping (screening)') : 'Screening result'} />}
-                    {!selected.isReference && <Row k="AI dump probability" v={selected.ai_dump_probability != null ? `${(Number(selected.ai_dump_probability)*100).toFixed(1)}%` : 'n/a'} />}
+                    <Row k="Prediction" v={selected.prediction || (selected.ai_dump_probability != null ? (Number(selected.ai_dump_probability) >= 0.5 ? 'Likely illegal dumping (screening)' : 'Unlikely illegal dumping (screening)') : 'Screening result')} />
+                    <Row k="AI dump probability" v={selected.ai_dump_probability != null ? `${(Number(selected.ai_dump_probability)*100).toFixed(1)}%` : 'n/a'} />
                     <Row k="Coordinates" v={`${Number(selected.lat).toFixed(5)}, ${Number(selected.lon).toFixed(5)}`} />
                     <Row k="Est. area" v={selected.area_ha != null ? `${selected.area_ha} ha` : 'Run analysis'} />
-                    <Row k="Last seen" v={selected.last_seen ? fmtDate(selected.last_seen) : (selected.isReference ? 'Not analyzed yet' : 'n/a')} />
+                    <Row k="Last seen" v={selected.last_seen ? fmtDate(selected.last_seen) : 'n/a'} />
                     {selected.observation && <Row k="Scene" v={selected.observation.capture_date} />}
                   </div>
                   {selected.observation?.thumbnail && (
@@ -542,15 +463,10 @@ export default function MapPage() {
                       transition={transition(0.4)}
                     />
                   )}
-                  {selected.id && !selected.isReference && (
+                  {selected.id && (
                     <Link to={`/investigation/${selected.id}`} className="btn btn-primary btn-sm w-full mt-4">
                       Open full investigation
                     </Link>
-                  )}
-                  {selected.isReference && (
-                    <button className="btn btn-primary btn-sm w-full mt-4" onClick={analyzeHere}>
-                      Analyze this site
-                    </button>
                   )}
                   <p className="text-[10px] text-[var(--faint)] mt-3 mb-0 leading-relaxed">
                     Potential screening result. Field verification required.
@@ -563,7 +479,7 @@ export default function MapPage() {
                   <EmptyState
                     icon={<MapPin size={25} />}
                     title="Select a marker"
-                    description="Click a detection or reference site to focus the map and open its intelligence panel."
+                    description="Click a detection or scan a selected area to surface candidate sites."
                   />
                 </Panel>
               </motion.div>

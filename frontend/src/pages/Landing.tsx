@@ -13,9 +13,9 @@ import {
   Globe2,
   Activity,
   ScanEye,
-  MapPin,
   ChevronRight,
   BellRing,
+  ShieldAlert,
 } from 'lucide-react'
 import { api } from '../api'
 import EarthVisual from '../components/EarthVisual'
@@ -51,7 +51,7 @@ const FEATURES = [
 ]
 
 const STEPS = [
-  { n: '01', title: 'Select an area', body: 'Search any place on Earth, pick a documented reference site, or create a monitoring zone.' },
+  { n: '01', title: 'Select an area', body: 'Search any place in India, pick a location, or create a monitoring zone.' },
   { n: '02', title: 'Fetch real imagery', body: 'EcoEye queries the public Earth Search STAC catalogue for the nearest usable Sentinel-2 pass.' },
   { n: '03', title: 'Screen & compare', body: 'The baseline spectral model analyses real pixels; the change lab compares two dates.' },
   { n: '04', title: 'Investigate & act', body: 'Every result becomes an evidence-backed report for field verification and response.' },
@@ -59,7 +59,6 @@ const STEPS = [
 
 export default function Landing() {
   const [stats, setStats] = useState<any>(null)
-  const [sites, setSites] = useState<any[]>([])
   const [menu, setMenu] = useState(false)
   const reduced = useReducedMotion()
   const heroRef = useRef<HTMLDivElement>(null)
@@ -68,7 +67,6 @@ export default function Landing() {
 
   useEffect(() => {
     api.stats().then(setStats).catch(() => {})
-    api.knownSites().then((d) => setSites((d.sites || []).slice(0, 6))).catch(() => {})
   }, [])
 
   const totals = stats?.totals ?? {}
@@ -139,9 +137,14 @@ export default function Landing() {
             <h1 className="mt-6 mb-0 font-display text-[46px] sm:text-[60px] lg:text-[68px] leading-[0.98] font-semibold">
               <StaggerText text="See what the" delay={0.18} />
               <br />
-              <span className="bg-gradient-to-r from-[var(--accent-2)] via-[#7dd3fc] to-[var(--accent)] bg-clip-text text-transparent">
-                <StaggerText text="planet hides." delay={0.42} />
-              </span>
+              <motion.span
+                className="inline-block bg-gradient-to-r from-[var(--accent-2)] via-[#7dd3fc] to-[var(--accent)] bg-clip-text text-transparent"
+                initial={reduced ? false : { opacity: 0, y: 18, filter: 'blur(6px)' }}
+                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                transition={transition(0.6, 0.42)}
+              >
+                planet hides.
+              </motion.span>
             </h1>
 
             <motion.p
@@ -195,7 +198,7 @@ export default function Landing() {
               transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
             />
             <div className="relative">
-              <EarthVisual sites={sites} />
+              <EarthVisual />
               <motion.div
                 className="absolute -bottom-5 left-4 right-4 sm:left-8 sm:right-8 grid grid-cols-3 gap-2 sm:gap-3"
                 initial={reduced ? false : { opacity: 0, y: 20 }}
@@ -282,32 +285,26 @@ export default function Landing() {
           <div className="flex flex-wrap items-end justify-between gap-4 mb-7">
             <div>
               <div className="kicker mb-3">Live coverage</div>
-              <h2 className="text-[30px] sm:text-[38px] font-semibold m-0">Documented reference sites.</h2>
-              <p className="text-[12.5px] text-[var(--muted)] mt-3 m-0 max-w-[640px]">
-                Publicly recorded locations used as monitoring seeds. Satellite scenes are fetched live when you run an analysis.
+              <h2 className="text-[30px] sm:text-[38px] font-semibold m-0">Real scans, real evidence.</h2>
+              <p className="text-[12.5px] text-[var(--muted)] mt-3 m-0 max-w-[680px]">
+                EcoEye does not preload locations. Search or scan an area to fetch live Sentinel-2 observations, then review the AI screening score, scene evidence, and limitations before any field action.
               </p>
             </div>
-            <Link to="/map" className="btn btn-sm">See them on the map <ChevronRight size={14} /></Link>
+            <Link to="/map" className="btn btn-sm">Open live map <ChevronRight size={14} /></Link>
           </div>
         </Reveal>
 
         <StaggerGroup className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {(sites.length ? sites : [
-            { id: 1, name: 'Ghazipur Landfill', region: 'Delhi', country: 'India', lat: 28.6245, lon: 77.3278 },
-            { id: 2, name: 'Deonar Dumping Ground', region: 'Mumbai', country: 'India', lat: 19.0711, lon: 72.9253 },
-            { id: 3, name: 'Olusosun Dumpsite', region: 'Lagos', country: 'Nigeria', lat: 6.5938, lon: 3.3815 },
-          ]).map((s: any) => (
-            <StaggerItem key={s.id}>
-              <motion.div className="panel panel-hover p-5 flex gap-4 items-start" whileHover={{ y: -3 }}>
-                <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-[rgba(251,146,60,.12)] text-[#fdba74] border border-[rgba(251,146,60,.25)]">
-                  <MapPin size={16} />
-                </div>
-                <div className="min-w-0">
-                  <div className="font-semibold text-[14px] truncate">{s.name}</div>
-                  <div className="text-[11.5px] text-[var(--muted)] mt-1">{s.region}, {s.country}</div>
-                  <div className="mono text-[10px] text-[var(--faint)] mt-2">{Number(s.lat).toFixed(4)}, {Number(s.lon).toFixed(4)}</div>
-                </div>
-                <span className="badge badge-medium ml-auto shrink-0">reference</span>
+          {[
+            { icon: <Satellite size={16} />, title: 'Live Sentinel-2 fetch', body: 'Scenes are pulled from Copernicus/ESA STAC at scan time for the selected location or grid point.' },
+            { icon: <ScanEye size={16} />, title: 'AI screening only', body: 'The model estimates dumping likelihood from real scene/pixel features. It does not confirm illegal activity.' },
+            { icon: <ShieldAlert size={16} />, title: 'Verification required', body: 'Use the report, imagery, and coordinates as evidence for human review and on-ground verification.' },
+          ].map((s:any) => (
+            <StaggerItem key={s.title}>
+              <motion.div className="panel panel-hover p-5 h-full" whileHover={{ y: -3 }}>
+                <div className="w-9 h-9 rounded-xl flex items-center justify-center mb-4 bg-[rgba(52,211,153,.12)] text-[var(--accent)] border border-[rgba(52,211,153,.25)]">{s.icon}</div>
+                <div className="font-semibold text-[14px]">{s.title}</div>
+                <div className="text-[12px] text-[var(--muted)] mt-2 leading-relaxed">{s.body}</div>
               </motion.div>
             </StaggerItem>
           ))}

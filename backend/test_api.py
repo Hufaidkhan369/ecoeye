@@ -2,6 +2,7 @@ import asyncio, pytest
 from httpx import AsyncClient, ASGITransport
 from app.main import app
 from app.db import init_db
+from app.routers.analysis import _grid_points
 
 @pytest.fixture(scope="module", autouse=True)
 def setup_db():
@@ -30,7 +31,13 @@ async def test_known_sites():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         r = await ac.get("/api/known-sites")
     assert r.status_code == 200
-    assert len(r.json()["sites"]) >= 10
+    assert isinstance(r.json()["sites"], list)
+
+def test_grid_points_are_bounded_and_inside_bounds():
+    pts = _grid_points(8.0, 33.5, 68.5, 90.5, 160.0, 8)
+    assert 1 <= len(pts) <= 8
+    assert all(8.0 <= p["lat"] <= 33.5 and 68.5 <= p["lon"] <= 90.5 for p in pts)
+
 
 @pytest.mark.anyio
 async def test_stats():

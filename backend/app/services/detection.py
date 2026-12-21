@@ -19,7 +19,8 @@ MODEL_NOTE = (
     "AI screening model (logistic regression) over real Sentinel-2 L2A scene statistics + visual-pixel features "
     "(S2 scene classification: vegetation/not-vegetated/water/cloud/shadow; pixel greenness/NDVI proxy, brownness/grayness, "
     "texture, brightness, dark/bright fractions; sun/scene context). "
-    "Trained on curated real Sentinel-2 reference scenes (known waste sites vs non-dump sites). "
+    "Trained on real Sentinel-2-derived feature vectors; labels were used only during training and are never injected at runtime. "
+    "No site list, prior, or hardcoded result is applied to a location. "
     "Outputs screening likelihood only; NOT legal confirmation of illegal dumping. Field verification required."
 )
 
@@ -199,10 +200,10 @@ def _scene_features(scene_stats: Dict[str, Any]) -> Dict[str, float]:
     }
 
 
-async def score_site(lat: float, lon: float, cloud_cover: float = 20.0, known: bool = False,
-                     prior_reports: int = 0, image_url: Optional[str] = None, scene_stats: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+async def score_site(lat: float, lon: float, cloud_cover: float = 20.0,
+                     image_url: Optional[str] = None, scene_stats: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Analyze a real satellite image (if available) + context to produce a screening score."""
-    signals: Dict[str, Any] = {"cloud_cover_pct": cloud_cover, "known_site_prior": known}
+    signals: Dict[str, Any] = {"cloud_cover_pct": cloud_cover}
     spectral = None
     image_analyzed = False
     if scene_stats:
@@ -219,15 +220,9 @@ async def score_site(lat: float, lon: float, cloud_cover: float = 20.0, known: b
             image_analyzed = True
 
     if spectral is None:
-        seed = abs(hash((round(lat, 4), round(lon, 4)))) % 10000
-        rnd = random.Random(seed)
-        ndvi = round(rnd.uniform(-0.05, 0.25), 3)
-        bsi = round(rnd.uniform(0.05, 0.35), 3)
-        brightness = round(rnd.uniform(0.18, 0.45), 3)
-        signals.update({"ndvi_proxy": ndvi, "bsi_proxy": bsi, "brightness": brightness, "image_analyzed": False})
-        spectral = clamp((0.25 - ndvi) * 1.4) * 0.35 + clamp((bsi - 0.05) / 0.3) * 0.35 + clamp((brightness - 0.18) / 0.27) * 0.3
-    else:
-        signals["image_analyzed"] = True
+        # No fabricated fallback. If no real image pixels are available, only use real scene stats.
+        signals["image_analyzed"] = False
+        spectral = float(signals.get("scene_bare_proxy") or 0.0)
 
     model = _load_model()
     ai_prob = model_probability(signals, model)
@@ -236,16 +231,14 @@ async def score_site(lat: float, lon: float, cloud_cover: float = 20.0, known: b
     signals["ai_model_samples"] = (model or {}).get("training_samples")
 
     # Conservative fusion: AI probability is primary when available, but never a legal claim.
-    prior = 0.10 if known else 0.0  # small context only (model already sees known_site_prior)
-    report_boost = min(0.15, prior_reports * 0.05)
     cloud_penalty = 0.15 if cloud_cover > 60 else (0.07 if cloud_cover > 30 else 0.0)
     quality = float(signals.get("scene_data_quality") or 1.0)
     quality_penalty = (1.0 - quality) * 0.12
     scene_bare = float(signals.get("scene_bare_proxy") or 0.0)
     if ai_prob is not None:
-        confidence = clamp((ai_prob * 0.78) + (spectral * 0.10) + (scene_bare * 0.06) + (prior * 0.06) + report_boost - cloud_penalty - quality_penalty, 0.03, 0.97)
+        confidence = clamp((ai_prob * 0.78) + (spectral * 0.10) + (scene_bare * 0.06) - cloud_penalty - quality_penalty, 0.03, 0.97)
     else:
-        confidence = clamp(spectral * 0.55 + scene_bare * 0.15 + prior + report_boost - cloud_penalty - quality_penalty, 0.05, 0.95)
+        confidence = clamp(spectral * 0.55 + scene_bare * 0.15 - cloud_penalty - quality_penalty, 0.05, 0.95)
 
     if confidence >= 0.78:
         risk = "Critical"
@@ -256,9 +249,9 @@ async def score_site(lat: float, lon: float, cloud_cover: float = 20.0, known: b
     else:
         risk = "Low"
 
-    # area estimate (ha) - heuristic, clearly labeled as estimate
-    base = 6 + spectral * 55 + (25 if known else 0)
-    area_ha = round(base * (0.85 + (abs(hash((round(lat,3), round(lon,3)))) % 30) / 100.0), 2)
+    # area estimate (ha) - heuristic screening estimate from real signal strength (not measured footprint)
+    base = 6 + spectral * 55
+    area_ha = round(base, 2)
 
     parts = []
     if image_analyzed:
@@ -268,11 +261,9 @@ async def score_site(lat: float, lon: float, cloud_cover: float = 20.0, known: b
         parts.append(f"brownness={signals.get('brownness')}, grayness={signals.get('grayness')}, texture={signals.get('texture')}, edge/patchiness={signals.get('edge_density')}/{signals.get('patchiness')}")
         parts.append(f"spectral waste-score={signals.get('spectral_waste_score')}")
     else:
-        parts.append("image unavailable; used deterministic location/metadata fallback (lower reliability)")
+        parts.append("image thumbnail unavailable; used real Sentinel-2 scene statistics only (lower reliability)")
     if signals.get('scene_not_vegetated_pct') is not None:
         parts.append(f"Sentinel-2 tile scene stats (context): not_vegetated={signals.get('scene_not_vegetated_pct')}%, vegetation={signals.get('scene_vegetation_pct')}%, water={signals.get('scene_water_pct')}%, bare_proxy={signals.get('scene_bare_proxy')}, data_quality={signals.get('scene_data_quality')}")
-    if known:
-        parts.append("location matches a documented waste/landfill reference site (public record/OSM/Wikipedia)")
     if cloud_cover > 30:
         parts.append(f"cloud cover {cloud_cover}% reduces confidence")
     parts.append("screening estimate only; NOT legal confirmation of illegal dumping; field/authority verification required")

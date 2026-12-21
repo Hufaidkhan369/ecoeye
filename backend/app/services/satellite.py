@@ -6,49 +6,6 @@ from ..config import settings
 STAC = settings.stac_api
 COLLECTION = settings.stac_collection
 
-# Curated set of REAL, publicly documented landfill/waste dump sites (coords from public records/OSM/Wikipedia).
-# Used as "known monitoring/reference locations" with real satellite observations fetched live for them.
-# These are reference sites, not a complete inventory and not proof of current illegal dumping.
-KNOWN_SITES = [
-    # Delhi NCR
-    {"id":"ghazipur-delhi","name":"Ghazipur Landfill","country":"India","region":"Delhi","lat":28.6245,"lon":77.3278,"type":"known_landfill"},
-    {"id":"bhalswa-delhi","name":"Bhalswa Landfill","country":"India","region":"Delhi","lat":28.7394,"lon":77.1577,"type":"known_landfill"},
-    {"id":"okhla-delhi","name":"Okhla Landfill","country":"India","region":"Delhi","lat":28.5110,"lon":77.2836,"type":"known_landfill"},
-    # Mumbai / Pune
-    {"id":"deonar-mumbai","name":"Deonar Dumping Ground","country":"India","region":"Mumbai","lat":19.0711,"lon":72.9253,"type":"known_landfill"},
-    {"id":"kalyan-mumbai","name":"Kalyan Dumpsite (Adharwadi)","country":"India","region":"Mumbai","lat":19.2547,"lon":73.1325,"type":"known_landfill"},
-    {"id":"uruli-devachi-pune","name":"Uruli Devachi Waste Depot","country":"India","region":"Pune","lat":18.4665,"lon":73.9565,"type":"known_landfill"},
-    # Chennai
-    {"id":"kodungaiyur-chennai","name":"Kodungaiyur Dump Yard","country":"India","region":"Chennai","lat":13.1401,"lon":80.2550,"type":"known_landfill"},
-    {"id":"perungudi-chennai","name":"Perungudi Dump Yard","country":"India","region":"Chennai","lat":12.9578,"lon":80.2407,"type":"known_landfill"},
-    # Bengaluru
-    {"id":"bellahalli-bengaluru","name":"Bellahalli (Mittaganahalli) Landfill","country":"India","region":"Bengaluru","lat":13.1686,"lon":77.6464,"type":"known_landfill"},
-    {"id":"mandur-bengaluru","name":"Mandur Landfill (closed)","country":"India","region":"Bengaluru","lat":13.0814,"lon":77.7381,"type":"known_landfill"},
-    # Kolkata
-    {"id":"dhapa-kolkata","name":"Dhapa Landfill","country":"India","region":"Kolkata","lat":22.5392,"lon":88.4232,"type":"known_landfill"},
-    # Hyderabad
-    {"id":"jawahar-nagar-hyderabad","name":"Jawahar Nagar Dump Yard","country":"India","region":"Hyderabad","lat":17.5245,"lon":78.5858,"type":"known_landfill"},
-    # Ahmedabad / Surat
-    {"id":"pirana-ahmedabad","name":"Pirana Landfill","country":"India","region":"Ahmedabad","lat":22.9803,"lon":72.5621,"type":"known_landfill"},
-    {"id":"khajod-surat","name":"Khajod Dumpsite","country":"India","region":"Surat","lat":21.1180,"lon":72.7765,"type":"known_landfill"},
-    # Other major Indian cities
-    {"id":"bandhwari-gurugram","name":"Bandhwari Landfill","country":"India","region":"Gurugram-Faridabad","lat":28.3988,"lon":77.1699,"type":"known_landfill"},
-    {"id":"bhandewadi-nagpur","name":"Bhandewadi Dump Yard","country":"India","region":"Nagpur","lat":21.1402,"lon":79.1385,"type":"known_landfill"},
-    {"id":"brahmapuram-kochi","name":"Brahmapuram Waste Plant/Dump","country":"India","region":"Kochi","lat":9.9996,"lon":76.3781,"type":"known_landfill"},
-    {"id":"trenching-ground-lucknow","name":"Shivri Trenching Ground","country":"India","region":"Lucknow","lat":26.7758,"lon":80.9432,"type":"known_landfill"},
-    {"id":"panki-kanpur","name":"Panki Dumpsite","country":"India","region":"Kanpur","lat":26.4500,"lon":80.2100,"type":"known_landfill"},
-    {"id":"jamalpur-ludhiana","name":"Jamalpur Dumpsite","country":"India","region":"Ludhiana","lat":30.8938,"lon":75.9086,"type":"known_landfill"},
-    {"id":"vellalore-coimbatore","name":"Vellalore Dump Yard","country":"India","region":"Coimbatore","lat":10.9638,"lon":77.0138,"type":"known_landfill"},
-    {"id":"sai-nagar-patna","name":"Ramachak Bairiya Dumpsite","country":"India","region":"Patna","lat":25.5650,"lon":85.1950,"type":"known_landfill"},
-    {"id":"bhubaneswar-bhuasuni","name":"Bhuasuni Dumpsite","country":"India","region":"Bhubaneswar","lat":20.2220,"lon":85.7920,"type":"known_landfill"},
-    {"id":"guwahati-boragaon","name":"Boragaon Dumpsite","country":"India","region":"Guwahati","lat":26.1125,"lon":91.6860,"type":"known_landfill"},
-    {"id":"chandigarh-dadumajra","name":"Dadumajra Dumpsite","country":"India","region":"Chandigarh","lat":30.7307,"lon":76.7222,"type":"known_landfill"},
-    # A few international reference sites (kept for comparison/demo)
-    {"id":"olushosun-lagos","name":"Olusosun Dumpsite","country":"Nigeria","region":"Lagos","lat":6.5938,"lon":3.3815,"type":"known_landfill"},
-    {"id":"matuail-dhaka","name":"Matuail Landfill","country":"Bangladesh","region":"Dhaka","lat":23.7106,"lon":90.4586,"type":"known_landfill"},
-    {"id":"smokey-mountain-manila","name":"Smokey Mountain (historic)","country":"Philippines","region":"Manila","lat":14.6320,"lon":120.9606,"type":"known_landfill"},
-]
-
 
 async def stac_search(lat: float, lon: float, start: str, end: str, limit: int = 6, max_cloud: int = 40) -> List[Dict[str, Any]]:
     """Search Sentinel-2 L2A on Earth Search STAC for a point/time range. Returns feature list."""

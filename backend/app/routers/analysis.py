@@ -1,9 +1,9 @@
-﻿from fastapi import APIRouter, Depends, HTTPException
+﻿from fastapi import APIRouter, Depends, HTTPException, Body
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc
 from ..db import get_db
 from ..models.entities import MonitoringZone, Observation, Detection, Alert, ChangeEvent
-from ..services.satellite import latest_observation, compare_observations, KNOWN_SITES
+from ..services.satellite import latest_observation, compare_observations
 from ..services.detection import score_site, change_between, MODEL_VERSION, MODEL_NOTE
 from ..services.alerts import maybe_create_alert, severity_for
 from datetime import datetime
@@ -29,7 +29,6 @@ async def analyze_location(payload: dict, db: AsyncSession = Depends(get_db)):
     lat = float(payload["lat"]); lon = float(payload["lon"])
     name = payload.get("name")
     country = payload.get("country",""); region = payload.get("region","")
-    known = bool(payload.get("known", False))
     max_cloud = int(payload.get("max_cloud", 60))
 
     try:
@@ -44,7 +43,7 @@ async def analyze_location(payload: dict, db: AsyncSession = Depends(get_db)):
     obs = Observation(zone_id=zone.id, **obs_data)
     db.add(obs); await db.flush()
 
-    analysis = await score_site(lat, lon, cloud_cover=obs_data.get("cloud_cover", 20), known=known, image_url=obs_data.get("thumbnail") or obs_data.get("tile_url"), scene_stats=(obs_data.get("assets") or {}).get("scene_stats"))
+    analysis = await score_site(lat, lon, cloud_cover=obs_data.get("cloud_cover", 20), image_url=obs_data.get("thumbnail") or obs_data.get("tile_url"), scene_stats=(obs_data.get("assets") or {}).get("scene_stats"))
     det = Detection(
         observation_id=obs.id, zone_id=zone.id, label="Potential Dumping Site",
         lat=lat, lon=lon, area_ha=analysis["area_ha"], confidence=analysis["confidence"],
@@ -94,7 +93,6 @@ async def compare_location(payload: dict, db: AsyncSession = Depends(get_db)):
     before = payload["before"]; after = payload["after"]
     name = payload.get("name") or f"Location {lat:.4f},{lon:.4f}"
     country = payload.get("country",""); region = payload.get("region","")
-    known = bool(payload.get("known", False))
     if before >= after:
         raise HTTPException(400, "'before' date must be earlier than 'after' date")
 
@@ -111,8 +109,8 @@ async def compare_location(payload: dict, db: AsyncSession = Depends(get_db)):
     oa = Observation(zone_id=zone.id, **pair["after"])
     db.add_all([ob, oa]); await db.flush()
 
-    s_before = await score_site(lat, lon, cloud_cover=pair["before"]["cloud_cover"], known=known, image_url=pair["before"].get("thumbnail") or pair["before"].get("tile_url"), scene_stats=((pair["before"].get("assets") or {}).get("scene_stats")))
-    s_after = await score_site(lat, lon, cloud_cover=pair["after"]["cloud_cover"], known=known, image_url=pair["after"].get("thumbnail") or pair["after"].get("tile_url"), scene_stats=((pair["after"].get("assets") or {}).get("scene_stats")))
+    s_before = await score_site(lat, lon, cloud_cover=pair["before"]["cloud_cover"], image_url=pair["before"].get("thumbnail") or pair["before"].get("tile_url"), scene_stats=((pair["before"].get("assets") or {}).get("scene_stats")))
+    s_after = await score_site(lat, lon, cloud_cover=pair["after"]["cloud_cover"], image_url=pair["after"].get("thumbnail") or pair["after"].get("tile_url"), scene_stats=((pair["after"].get("assets") or {}).get("scene_stats")))
     # Use the two real scene analyses directly (honest: heuristic pixel analysis per scene).
     # A production system would diff aligned band rasters pixel-by-pixel.
     s_after_adj = dict(s_after)
@@ -159,59 +157,14 @@ async def compare_location(payload: dict, db: AsyncSession = Depends(get_db)):
     }
 
 
-def _site_matches_country(site: dict, country: str) -> bool:
-    c = (country or "").strip().lower()
-    if not c or c in ("all", "*"):
-        return True
-    return (site.get("country") or "").strip().lower() == c
-
-
 @router.post("/scan-known")
-async def scan_known(payload: dict = {}, db: AsyncSession = Depends(get_db)):
-    """Scan curated known/reference waste sites with real latest Sentinel-2 observations.
-    This is a reference-site scan (not a complete inventory)."""
-    p = payload or {}
-    limit = max(1, min(int(p.get("limit", 10)), 30))
-    country = (p.get("country") or "").strip()
-    include_global = bool(p.get("include_global", False))
-    max_cloud = max(10, min(int(p.get("max_cloud", 70)), 95))
-
-    sites = [s for s in KNOWN_SITES if _site_matches_country(s, country)]
-    if country.lower() == "india" and include_global:
-        sites = sites + [s for s in KNOWN_SITES if (s.get("country") or "").lower() != "india"]
-    # de-dupe by id while preserving order
-    seen = set(); ordered = []
-    for s in sites:
-        if s["id"] in seen: continue
-        seen.add(s["id"]); ordered.append(s)
-    sites = ordered[:limit]
-
-    results = []
-    errors = []
-    for s in sites:
-        try:
-            r = await analyze_location({
-                "lat": s["lat"], "lon": s["lon"], "name": s["name"],
-                "country": s["country"], "region": s["region"], "known": True, "max_cloud": max_cloud
-            }, db)
-            results.append(r)
-        except HTTPException as e:
-            errors.append({"site": s["name"], "error": e.detail, "lat": s["lat"], "lon": s["lon"]})
-        except Exception as e:
-            errors.append({"site": s["name"], "error": str(e), "lat": s["lat"], "lon": s["lon"]})
-    return {
-        "scanned": len(results),
-        "requested": len(sites),
-        "country": country or "all",
-        "results": results,
-        "errors": errors,
-        "model_note": MODEL_NOTE,
-        "note": "Reference-site scan only. Results are screening indicators and require field verification.",
-    }
+async def scan_known(body: dict = Body(default={}), db: AsyncSession = Depends(get_db)):
+    """Disabled: no hardcoded reference-site scanning."""
+    raise HTTPException(400, "Hardcoded reference-site scanning is disabled. Use /api/scan-grid or /api/analyze with a user-selected location.")
 
 
 def _grid_points(min_lat, max_lat, min_lon, max_lon, step_km: float, max_points: int):
-    # Rough conversion near India latitudes.
+    """Build a coarse, deterministic sample grid (not full coverage)."""
     import math
     lat_step = max(0.1, step_km / 111.0)
     mid_lat = (min_lat + max_lat) / 2
@@ -227,10 +180,8 @@ def _grid_points(min_lat, max_lat, min_lon, max_lon, step_km: float, max_points:
             lon += lon_step
         lat += lat_step
         row += 1
-    # deterministic subsample if too many
     if len(points) > max_points:
-        # spread selection across list
-        idxs = [round(i * (len(points)-1) / (max_points-1)) for i in range(max_points)] if max_points > 1 else [0]
+        idxs = [round(i * (len(points) - 1) / (max_points - 1)) for i in range(max_points)] if max_points > 1 else [0]
         points = [points[i] for i in idxs]
     return points[:max_points]
 
@@ -273,7 +224,7 @@ async def scan_grid(payload: dict = {}, db: AsyncSession = Depends(get_db)):
         try:
             r = await analyze_location({
                 "lat": pt["lat"], "lon": pt["lon"], "name": pt["name"],
-                "country": country or "India", "region": "Grid sample", "known": False, "max_cloud": max_cloud
+                "country": country or "India", "region": "Grid sample", "max_cloud": max_cloud
             }, db)
             det = r.get("detection", {})
             if float(det.get("confidence", 0)) >= min_confidence or det.get("risk") in ("High", "Critical"):

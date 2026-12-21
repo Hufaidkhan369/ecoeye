@@ -6,17 +6,10 @@ import { EASE } from '../lib/motion'
 const EARTH_IMAGE =
   'https://eoimages.gsfc.nasa.gov/images/imagerecords/57000/57752/land_ocean_ice_2048.jpg'
 
-const FALLBACK_SITES = [
-  { id: 1, name: 'Ghazipur, Delhi', lat: 28.6245, lon: 77.3278, country: 'India' },
-  { id: 2, name: 'Bhalswa, Delhi', lat: 28.7394, lon: 77.1577, country: 'India' },
-  { id: 3, name: 'Deonar, Mumbai', lat: 19.0711, lon: 72.9253, country: 'India' },
-  { id: 4, name: 'Olusosun, Lagos', lat: 6.5938, lon: 3.3815, country: 'Nigeria' },
-]
-
-export default function EarthVisual({ sites }: { sites: any[] }) {
+export default function EarthVisual({ sites = [] }: { sites?: any[] }) {
   const reduced = useReducedMotion()
   const [imageFailed, setImageFailed] = useState(false)
-  const points = (sites.length ? sites : FALLBACK_SITES).slice(0, 12)
+  const points = (sites || []).slice(0, 12)
 
   return (
     <div className="relative w-full aspect-[2/1] overflow-hidden rounded-2xl border border-[var(--line-strong)] bg-[#04090d]">
@@ -50,7 +43,6 @@ export default function EarthVisual({ sites }: { sites: any[] }) {
       )}
       <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(4,9,13,.22),rgba(4,9,13,.42),rgba(4,9,13,.82))]" />
 
-      {/* Geographic graticule */}
       <svg className="absolute inset-0 w-full h-full opacity-[0.22]" viewBox="0 0 360 180" preserveAspectRatio="none">
         {[30, 60, 90, 120, 150].map((y) => (
           <line key={`h${y}`} x1="0" y1={y} x2="360" y2={y} stroke="#7dd3fc" strokeWidth="0.25" strokeDasharray="2 3" />
@@ -60,35 +52,17 @@ export default function EarthVisual({ sites }: { sites: any[] }) {
         ))}
       </svg>
 
-      {/* Real known-site reference markers (equirectangular projection) */}
       <svg className="absolute inset-0 w-full h-full" viewBox="0 0 360 180" preserveAspectRatio="none">
         {points.map((s, i) => {
           const x = ((s.lon ?? 0) + 180) % 360
           const y = 90 - (s.lat ?? 0)
           return (
             <g key={s.id ?? i}>
-              <motion.circle
-                cx={x}
-                cy={y}
-                r="6"
-                fill="none"
-                stroke="#5eead4"
-                strokeWidth="0.45"
-                strokeDasharray="1.5 1.5"
-                initial={{ opacity: 0, scale: 0.2 }}
-                animate={{ opacity: [0, 0.7, 0.35], scale: [0.2, 1.25, 1] }}
-                transition={{ duration: reduced ? 0 : 2.6, delay: 1 + i * 0.12, ease: EASE }}
-                style={{ transformOrigin: `${x}px ${y}px` }}
-              />
-              <motion.circle
-                cx={x}
-                cy={y}
-                r="1.2"
-                fill="#5eead4"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: [0, 1, 0.7], r: [0.4, 1.8, 1.2] }}
-                transition={{ duration: reduced ? 0 : 1.4, delay: 1 + i * 0.12 }}
-              />
+              <motion.circle cx={x} cy={y} r="6" fill="none" stroke="#5eead4" strokeWidth="0.45" strokeDasharray="1.5 1.5"
+                initial={{ opacity: 0, scale: 0.2 }} animate={{ opacity: [0, 0.7, 0.35], scale: [0.2, 1.25, 1] }}
+                transition={{ duration: reduced ? 0 : 2.6, delay: 1 + i * 0.12, ease: EASE }} style={{ transformOrigin: `${x}px ${y}px` }} />
+              <motion.circle cx={x} cy={y} r="1.2" fill="#5eead4" initial={{ opacity: 0 }}
+                animate={{ opacity: [0, 1, 0.7], r: [0.4, 1.8, 1.2] }} transition={{ duration: reduced ? 0 : 1.4, delay: 1 + i * 0.12 }} />
             </g>
           )
         })}
@@ -97,17 +71,17 @@ export default function EarthVisual({ sites }: { sites: any[] }) {
       {!reduced && <div className="scan-line" />}
 
       <div className="absolute top-3 left-3 sm:top-4 sm:left-4 flex items-center gap-2 badge badge-info backdrop-blur-md">
-        <span className="pulse-dot !w-1.5 !h-1.5" /> SENTINEL-2 REFERENCE VIEW
+        <span className="pulse-dot !w-1.5 !h-1.5" /> SENTINEL-2 EARTH VIEW
       </div>
       <div className="absolute top-3 right-3 sm:top-4 sm:right-4 hidden sm:flex items-center gap-1.5 badge badge-neutral backdrop-blur-md">
-        <Satellite size={11} /> {imageFailed ? 'Schematic projection' : 'NASA Blue Marble'} · reference sites
+        <Satellite size={11} /> {imageFailed ? 'Schematic projection' : 'NASA Blue Marble'}
       </div>
       <div className="absolute bottom-3 left-3 right-3 sm:bottom-4 sm:left-4 sm:right-4 flex items-end justify-between gap-3">
         <div className="text-[10px] text-[rgba(232,243,239,.72)] leading-relaxed max-w-[260px]">
-          Glowing markers are <b className="text-[var(--accent-2)]">publicly documented reference sites</b>, not confirmed detections.
+          Real satellite basemap context. Candidate sites appear only after live Sentinel-2 screening.
         </div>
         <div className="mono text-[9px] tracking-[0.14em] text-[rgba(232,243,239,.5)] text-right shrink-0">
-          {points.length} SITES · EQUIRECTANGULAR
+          {points.length ? `${points.length} CANDIDATES ? ` : ''}EQUIRECTANGULAR
         </div>
       </div>
     </div>

@@ -4,7 +4,7 @@ from sqlalchemy import select, func, desc
 from typing import Optional
 from ..db import get_db
 from ..models.entities import MonitoringZone, Observation, Detection, Alert, ChangeEvent, CommunityReport
-from ..services.satellite import KNOWN_SITES, latest_observation, compare_observations, geocode, stac_search, feature_to_observation
+from ..services.satellite import latest_observation, compare_observations, geocode, stac_search, feature_to_observation
 from ..services.detection import score_site, change_between, MODEL_VERSION, MODEL_NOTE
 from ..services.alerts import maybe_create_alert, severity_for
 from datetime import datetime, timedelta
@@ -60,7 +60,8 @@ async def model_info():
 
 @router.get("/known-sites")
 async def known_sites():
-    return {"sites": KNOWN_SITES}
+    # No hardcoded sites. Use /api/analyze or /api/scan-grid to discover candidates from real Sentinel-2 data.
+    return {"sites": []}
 
 @router.get("/geocode")
 async def geocode_api(q: str = Query(..., min_length=2)):
